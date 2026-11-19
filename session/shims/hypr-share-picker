@@ -1,35 +1,62 @@
 #!/usr/bin/python3
-# Screen-share picker for xdph (screencopy:custom_picker_binary): one fuzzel list of screens, windows and region
-# instead of the stock Qt dialog's tabs. Protocol: reads XDPH_WINDOW_SHARING_LIST, prints "[SELECTION]<flags>/<kind>:<arg>".
-import json, os, re, subprocess, sys
+# Theme the native tabbed xdph picker without loading the launcher's Fuzzel config.
+# The native picker handles clickable sources, region selection and restore tokens.
+import configparser
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
 
-allow_token = "--allow-token" in sys.argv[1:]
 
-def run(cmd, **kw):
-    return subprocess.run(cmd, capture_output=True, text=True, **kw).stdout
+def main():
+    theme = configparser.ConfigParser(interpolation=None)
+    try:
+        theme.read(Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'fuzzel/fuzzel_theme.ini')
+    except (OSError, configparser.Error):
+        theme.clear()
 
-monitors = json.loads(run(["hyprctl", "monitors", "-j"]) or "[]")
-entries = []  # (label, selection)
-for m in monitors:
-    entries.append((f"󰍹  Screen  {m['name']}  {m['width']}x{m['height']}  {m['description']}", f"screen:{m['name']}"))
+    def color(key, default):
+        value = theme.get('colors', key, fallback=default)
+        # Qt's hex alpha ordering differs from Fuzzel's; use opaque RGB here.
+        return '#' + (value[:6] if re.fullmatch(r'[0-9a-fA-F]{8}', value) else default[:6])
 
-for wid, cls, title in re.findall(r"(\d+)\[HC>\](.*?)\[HT>\](.*?)\[HE>\].*?\[HA>\]", os.environ.get("XDPH_WINDOW_SHARING_LIST", "")):
-    entries.append((f"  {cls}  {title}", f"window:{wid}"))
+    background = color('background', '101418ff')
+    text = color('text', 'e0e2e8ff')
+    selection = color('selection', '42474eff')
+    selected_text = color('selection-text', 'c2c7cfff')
+    accent = color('match', '9accfaff')
+    border = color('border', '42474eff')
+    stylesheet = f'''
+        QWidget {{ background: {background}; color: {text};
+                   font-family: "Google Sans Flex"; font-size: 12pt; }}
+        QMainWindow {{ min-width: 720px; min-height: 420px; }}
+        QTabWidget::pane {{ border: none; padding-top: 12px; }}
+        QTabBar::tab {{ padding: 12px 30px; margin-right: 8px;
+                       border-bottom: 3px solid transparent; }}
+        QTabBar::tab:selected {{ color: {accent}; border-bottom-color: {accent}; }}
+        QTabBar::tab:hover {{ background: {selection}; border-radius: 8px; }}
+        QScrollArea {{ border: none; }}
+        QPushButton {{ text-align: left; padding: 12px 16px; min-height: 24px;
+                       border: 1px solid {border}; border-radius: 10px; }}
+        QPushButton:hover {{ background: {selection}; color: {selected_text}; }}
+        QPushButton:focus {{ border: 2px solid {accent}; }}
+        QCheckBox {{ padding: 10px 4px; font-size: 10pt; }}
+        QCheckBox::indicator {{ width: 18px; height: 18px; border: 1px solid {border};
+                                border-radius: 4px; }}
+        QCheckBox::indicator:checked {{ background: {accent}; border-color: {accent}; }}
+        QScrollBar:vertical {{ width: 8px; background: {background}; }}
+        QScrollBar::handle:vertical {{ background: {selection}; border-radius: 4px; min-height: 24px; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    '''
+    # session-bin and bin are siblings, including when PREFIX is customized.
+    picker = Path(__file__).resolve().parent.parent / 'bin/hyprland-share-picker'
+    with tempfile.TemporaryDirectory(prefix='hypr-share-picker-') as directory:
+        style = Path(directory) / 'theme.qss'
+        style.write_text(stylesheet)
+        return subprocess.run([str(picker), '-style', 'Fusion', '-stylesheet', str(style), *sys.argv[1:]]).returncode
 
-entries.append(("  Region…", "region"))
 
-choice = run(["fuzzel", "--dmenu", "--index", "--prompt", "Share  ", "--width", "60", "--lines", str(min(len(entries), 12))],
-             input="\n".join(label.replace("\n", " ") for label, _ in entries))
-if not choice.strip():
-    sys.exit(1)
-sel = entries[int(choice)][1]
-
-if sel == "region":
-    out = run(["slurp", "-f", "%o %x %y %w %h"]).split()
-    mon = next((m for m in monitors if out and m["name"] == out[0]), None)
-    if not mon:
-        sys.exit(1)
-    x, y, w, h = (int(v) for v in out[1:5])
-    sel = f"region:{mon['name']}@{x - mon['x']},{y - mon['y']},{w},{h}"
-
-print(f"[SELECTION]{'r' if allow_token else ''}/{sel}")
+if __name__ == '__main__':
+    sys.exit(main())

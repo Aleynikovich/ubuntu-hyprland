@@ -48,7 +48,7 @@ hl.monitor({
     scale = "auto",
 })
 
--- Linked workspaces (session-bin/hypr-sync-workspaces): the laptop panel always owns workspaces 1-10, so they are right from the first
+-- Independent workspace groups (session-bin/hypr-sync-workspaces): the laptop panel always owns workspaces 1-10, so they are right from the first
 -- frame however the monitors come up (booting with the Odyssey plugged in once gave it workspace 1). The helper places 11-20, 21-30, ...
 -- on the other monitors itself (sorted by description), so there are no per-monitor rules to keep in sync here.
 for i = 1, 10 do
@@ -68,7 +68,7 @@ hl.config({ cursor = { no_warps = true } })
 hl.config({
     general = { gaps_in = 5, gaps_out = 9 },
     decoration = { blur = { size = 6 } },
-    input = { kb_layout = "eu", kb_variant = "" },
+    input = { kb_layout = "eu", kb_variant = "", follow_mouse = 1 },
 })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 7, bezier = "menu_decel", style = "fade" })
 

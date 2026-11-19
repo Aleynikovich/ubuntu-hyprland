@@ -1,22 +1,18 @@
 #!/usr/bin/env bash
-# Linked workspaces across monitors: switching to workspace N on one monitor switches every monitor to "its" workspace N.
-# Layout: the dots' workspace groups. Monitor k uses workspaces 10k+1..10k+10: the laptop panel (eDP) is always group 0, the others
-# follow sorted by description (make/model/serial), so a monitor keeps its group whichever HDMI/USB-C port or dock it is on. With a second
-# monitor, workspace 3 is shown on the laptop and 13 on the external; SUPER+3 (relative to the focused monitor's group) moves both.
-# On every switch, plug, unplug or start, every workspace is moved to its group's monitor (with its windows), then every monitor shows
-# workspace n of its group. Windows on a group with no monitor (the external was unplugged: 11-20 with no external) fold onto the laptop
-# panel's workspace n (12 -> 2), so nothing is left on a workspace SUPER+1..0 can't reach. Idempotent and event driven (Hyprland socket2);
-# with only an external monitor (no laptop panel) it does nothing.
-# Not a shim, installed next to them by phase 50.
+# Independent workspace groups per monitor. The laptop panel (eDP) owns 1-10; other physical monitors get 11-20, 21-30, ... sorted by
+# description, regardless of port. Only repair ownership and out-of-group active workspaces; never mirror another monitor's selection.
+# Windows on disconnected groups fold onto the laptop's matching workspace (12 -> 2), keeping SUPER+1..0 useful after unplugging.
+# Virtual outputs are left alone. With only an external monitor (no laptop panel), do nothing.
+# Historical executable name retained for existing startup configs. Installed next to the shims by phase 50.
 set -u
 SOCK="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 GROUP=10
 
-# Prints the hyprctl --batch commands that bring the monitors in line (nothing when they already are, or with only an external monitor).
+# Print only ownership repairs (nothing when each monitor is already using its own group).
 plan() {
   jq -nr --argjson m "$(hyprctl monitors -j)" --argjson w "$(hyprctl workspaces -j)" --argjson c "$(hyprctl clients -j)" --argjson g "$GROUP" '
     # Virtual outputs (hyprctl output create headless: no make/model, e.g. a screen recorder'"'"'s canvas) are left alone: not
-    # linked, their workspaces and windows not moved or folded
+    # managed, their workspaces and windows not moved or folded
     ($m | map(select(.make == "" and .model == "" and (.name | startswith("eDP") | not)) | .name)) as $virt
     | ($w | map(select(.monitor as $n | $virt | index($n))) | map(.id)) as $virtws
     | ($m | map(select(.name as $n | $virt | index($n) | not)) | sort_by((.name | startswith("eDP") | not), .description, .name)) as $mons
@@ -24,14 +20,14 @@ plan() {
     | ($names[0] | startswith("eDP")) as $edp
     | [$mons[] | select(.focused)][0] as $f
     | select((($mons | length) > 1 or $edp) and $f != null and $f.activeWorkspace.id > 0)   # special workspaces have negative ids
-    | (($f.activeWorkspace.id - 1) % $g + 1) as $n                                           # the focused monitor decides n
     | [ ($c[] | select($edp and .workspace.id > 0 and ((.workspace.id - 1) / $g | floor) >= ($names | length)
                   and (.workspace.id as $i | $virtws | index($i) | not))
            | "dispatch hl.dsp.window.move({ workspace = \((.workspace.id - 1) % $g + 1), follow = false, window = \"address:\(.address)\" })"),
         ($w[] | select(.id > 0 and (.monitor as $n | $virt | index($n) | not)) | ((.id - 1) / $g | floor) as $k
            | select($k < ($names | length) and .monitor != $names[$k])
            | "dispatch hl.dsp.workspace.move({ workspace = \(.id), monitor = \"\($names[$k])\" })"),
-        ($mons | to_entries[] | (.key * $g + $n) as $t | select(.value.activeWorkspace.id != $t)
+        ($mons | to_entries[] | select(.value.activeWorkspace.id > 0)
+           | (.key * $g + ((.value.activeWorkspace.id - 1) % $g) + 1) as $t | select(.value.activeWorkspace.id != $t)
            | "dispatch hl.dsp.focus({ monitor = \"\(.value.name)\" }) ; dispatch hl.dsp.focus({ workspace = \($t) })") ]
     | select(length > 0)
     | . + ["dispatch hl.dsp.focus({ monitor = \"\($f.name)\" })"] | join(" ; ")'
