@@ -14,3 +14,14 @@ end)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("$HOME/.local/bin/hii-session after-login")
 end)
+
+-- Remoter (if installed): hand the Wayland session to the user service after login, so remote mouse and keyboard work
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("systemctl --user cat remoter.service >/dev/null 2>&1 && dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP DISPLAY && systemctl --user restart remoter.service")
+end)
+
+-- 1Password (if installed) in the tray, so its SSH agent (~/.1password/agent.sock) is up after login.
+-- Hyprland does not run ~/.config/autostart, so the app's own "start at login" entry never fires here.
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("test -x /opt/1Password/1password && /opt/1Password/1password --silent")
+end)

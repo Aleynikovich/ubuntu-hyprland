@@ -13,6 +13,9 @@ hl.window_rule({match = { class = "^looking-glass-client*$" }, no_blur = true, o
 -- VM display (virt-viewer, X11 or Wayland): opaque, no blur, and Hyprland keeps its shortcuts (Super+F to leave fullscreen) while the VM has focus. (No "immediate"/tearing: it showed artifacts whenever the screen was not being recorded, i.e. when frames were not forced through the compositor.) The 96% opacity + blur rule above would re-blur a 3200x2000 live picture every frame.
 hl.window_rule({match = { class = "^[Vv]irt-viewer$" }, no_blur = true, opacity = 1.0, no_shortcuts_inhibit = true})
 hl.window_rule({match = { class = "^vivaldi-stable*$" }, no_blur = true, opacity = 1})
+-- Keyring/password prompts (gcr-prompter): after a reboot one opened off-screen (y=-777, workspace 11) and silently
+-- blocked other apps waiting on the keyring. Float, center and pin it so it shows on whatever workspace is active.
+hl.window_rule({match = { class = "^gcr-prompter$" }, float = true, center = true, pin = true})
 -- Bar: lets blur apply even when the bar is quite transparent (default 0.6 cuts blur below that)
 hl.layer_rule({ match = { namespace = "bar[0-9]*" }, ignore_alpha = 0.1})
 hl.layer_rule({ match = { namespace = "barcorner.*" }, ignore_alpha = 0.1})

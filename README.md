@@ -53,7 +53,7 @@ The Windows VM is not a phase: `virsh define templates/libvirt-win11.xml`.
 
 Hyprland 0.56 with [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland), built from source into `~/.local/opt/hyprland` as an extra login session. Phase 80 can make it the only desktop.
 
-![The desktop: kitty with the time-of-day ASCII sunrise greeting, btop, eza, bat and a GPU monitor](docs/screenshots/desktop.jpg)
+![The desktop on the Blue Space 4k Wallpaper Engine wallpaper: kitty with the fastfetch greeting, btop, eza, bat and git log](docs/screenshots/desktop.jpg)
 
 ```bash
 ./setup.sh --list   # what each phase does
