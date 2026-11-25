@@ -4,7 +4,8 @@
 #   gpuSession   "HDMI monitor"  switch between the HDMI monitor session and the iGPU-only session (the same restart, windows come back)
 # Copies the QML files over ~/.config/quickshell/ii and registers the types (chooser entries + availableToggleTypes). Idempotent;
 # the two patched shell files are saved once as *.orig next to them. They then show up unused in the sidebar's edit mode.
-# Also replaces upstream's GameModeToggle.qml (adds: drop the custom blur/translucency rule, performance power profile)
+# Also replaces upstream's GameModeToggle.qml (adds: drop the custom blur/translucency rule, performance power profile),
+# adds services/LiteMode.qml (game mode or power-saver profile freezes the Wallpaper Engine renderer; started from shell.qml)
 # and fixes the venv shebang of two dots scripts for dash (see below).
 # Rollback: restore the *.orig files and delete the new .qml files.
 set -euo pipefail
@@ -17,7 +18,17 @@ for f in modules/ii/bar/Workspaces.qml modules/ii/regionSelector/RegionSelector.
   [ -e "$QS/$f" ] && [ ! -e "$QS/$f.orig" ] && cp -p "$QS/$f" "$QS/$f.orig"
 done
 cp -r "$HERE/modules" "$QS/"
-cp -r "$HERE/services" "$QS/"   # Network.qml (non-blocking Wi-Fi scan, debounced status), BluetoothStatus.qml (settled device list)
+cp -r "$HERE/services" "$QS/"   # Network.qml (non-blocking Wi-Fi scan, debounced status), BluetoothStatus.qml (settled device list), LiteMode.qml
+# LiteMode is a singleton, created on first use: start it with the shell so it works without any panel referencing it.
+python3 - "$QS/shell.qml" <<'PY'
+import sys, os
+p = sys.argv[1]; s = open(p).read()
+if "LiteMode.load()" not in s:
+    anchor = "        Updates.load()\n"
+    assert s.count(anchor) == 1, "shell.qml: Updates.load() anchor not found (the shell was updated?)"
+    if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
+    open(p, "w").write(s.replace(anchor, anchor + "        LiteMode.load()\n", 1)); print("shell.qml patched: LiteMode starts with the shell")
+PY
 TQ="$QS/modules/ii/sidebarRight/quickToggles"
 python3 - "$TQ" <<'PY'
 import sys, re, os
