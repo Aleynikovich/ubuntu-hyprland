@@ -1,8 +1,8 @@
 
 
 -- Rice: blurred, translucent terminals (foot: foot.ini `alpha`; kitty: kitty.conf `background_opacity`)
--- Skipped while Quickshell game mode is on (it creates this flag file, then runs `hyprctl reload`)
-if not is_file_exists(HOME .. "/.local/state/hypr-gamemode") then
+-- Skipped while Quickshell game mode or power-saver is on (blur is off then; each creates its flag file, then runs `hyprctl reload`)
+if not is_file_exists(HOME .. "/.local/state/hypr-gamemode") and not is_file_exists(HOME .. "/.local/state/hypr-powersave") then
     hl.window_rule({match = { class = ".*" }, no_blur = false, opacity = 0.96})
 end
 hl.window_rule({match = { class = "^floating-kitty$" }, float = true})

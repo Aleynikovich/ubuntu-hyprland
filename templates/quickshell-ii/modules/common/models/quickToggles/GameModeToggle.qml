@@ -10,7 +10,7 @@ import qs.services
 //   (window rules aren't affected by the decoration:* keywords, so every window stayed at 0.96 opacity and was composited)
 // - forces opacity 1.0 globally
 // - switches the power profile to performance, then restores the previous one (stored in the flag file) on exit
-// - (via services/LiteMode.qml, which watches animations:enabled) freezes the Wallpaper Engine renderer; the bar visualizer
+// - (via services/LiteMode.qml, which watches the flag file) freezes the Wallpaper Engine renderer and makes panels opaque; the bar visualizer
 //   stops too (bar/BarMorph.qml)
 // Changes are written to the shell overrides file, followed by one `hyprctl reload` so the rule change applies to windows
 // that are already open.

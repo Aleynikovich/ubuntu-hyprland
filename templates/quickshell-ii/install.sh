@@ -5,7 +5,8 @@
 # Copies the QML files over ~/.config/quickshell/ii and registers the types (chooser entries + availableToggleTypes). Idempotent;
 # the two patched shell files are saved once as *.orig next to them. They then show up unused in the sidebar's edit mode.
 # Also replaces upstream's GameModeToggle.qml (adds: drop the custom blur/translucency rule, performance power profile),
-# adds services/LiteMode.qml (game mode or power-saver profile freezes the Wallpaper Engine renderer; started from shell.qml)
+# adds services/LiteMode.qml (game mode or power-saver: Wallpaper Engine frozen, opaque panels; power-saver also turns blur and
+# animations off; started from shell.qml, Appearance.qml gets a liteMode switch)
 # and fixes the venv shebang of two dots scripts for dash (see below).
 # Rollback: restore the *.orig files and delete the new .qml files.
 set -euo pipefail
@@ -28,6 +29,20 @@ if "LiteMode.load()" not in s:
     assert s.count(anchor) == 1, "shell.qml: Updates.load() anchor not found (the shell was updated?)"
     if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
     open(p, "w").write(s.replace(anchor, anchor + "        LiteMode.load()\n", 1)); print("shell.qml patched: LiteMode starts with the shell")
+PY
+# Appearance.liteMode (set by LiteMode): blur is off in game mode and power-saver, so panels drop their transparency instead of
+# showing the windows behind them. A property here rather than an import, since qs.services already imports qs.modules.common.
+python3 - "$QS/modules/common/Appearance.qml" <<'PY'
+import sys, os
+p = sys.argv[1]; s = open(p).read()
+if "liteMode" not in s:
+    bg = "    property real backgroundTransparency: "
+    ct = "    property real contentTransparency: "
+    assert s.count(bg) == 1 and s.count(ct) == 1, "Appearance.qml: transparency anchors not found (the shell was updated?)"
+    if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
+    s = s.replace(bg, "    property bool liteMode: false // services/LiteMode.qml: blur is off, so panels are drawn opaque\n" + bg + "liteMode ? 0 : ", 1)
+    s = s.replace(ct, ct + "liteMode ? 0 : ", 1)
+    open(p, "w").write(s); print("Appearance.qml patched: opaque panels while blur is off")
 PY
 TQ="$QS/modules/ii/sidebarRight/quickToggles"
 python3 - "$TQ" <<'PY'
