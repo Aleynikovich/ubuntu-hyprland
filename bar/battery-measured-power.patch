@@ -1,0 +1,314 @@
+diff -ruN a/modules/ii/bar/BatteryIndicator.qml b/modules/ii/bar/BatteryIndicator.qml
+--- a/modules/ii/bar/BatteryIndicator.qml
++++ b/modules/ii/bar/BatteryIndicator.qml
+@@ -8,7 +8,7 @@
+     id: root
+     property bool borderless: Config.options.bar.borderless
+     readonly property var chargeState: Battery.chargeState
+-    readonly property bool isCharging: Battery.isCharging
++    readonly property bool isCharging: Battery.isEffectivelyCharging
+     readonly property bool isPluggedIn: Battery.isPluggedIn
+     readonly property real percentage: Battery.percentage
+     readonly property bool isLow: percentage <= Config.options.battery.low / 100
+diff -ruN a/modules/ii/bar/BatteryPopup.qml b/modules/ii/bar/BatteryPopup.qml
+--- a/modules/ii/bar/BatteryPopup.qml
++++ b/modules/ii/bar/BatteryPopup.qml
+@@ -18,14 +18,16 @@
+             label: Translation.tr("Battery")
+         }
+ 
++        // Direction and rate are measured from the battery's stored energy, not taken
++        // from the firmware's "Charging" flag (see Battery.measuredPower).
+         StyledPopupValueRow {
+             visible: {
+-                let timeValue = Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty;
+-                let power = Battery.energyRate;
+-                return !(Battery.chargeState == 4 || timeValue <= 0 || power <= 0.01);
++                const t = Battery.measuredState === "charging" ? Battery.measuredTimeToFull
++                        : Battery.measuredState === "draining" ? Battery.measuredTimeToEmpty : 0;
++                return t > 0 && t < 360000; // hide absurd estimates (> 100 h)
+             }
+             icon: "schedule"
+-            label: Battery.isCharging ? Translation.tr("Time to full:") : Translation.tr("Time to empty:")
++            label: Battery.measuredState === "charging" ? Translation.tr("Time to full:") : Translation.tr("Time to empty:")
+             value: {
+                 function formatTime(seconds) {
+                     var h = Math.floor(seconds / 3600);
+@@ -35,35 +37,40 @@
+                     else
+                         return `${m}m`;
+                 }
+-                if (Battery.isCharging)
+-                    return formatTime(Battery.timeToFull);
+-                else
+-                    return formatTime(Battery.timeToEmpty);
++                return formatTime(Battery.measuredState === "charging" ? Battery.measuredTimeToFull : Battery.measuredTimeToEmpty);
+             }
+         }
+ 
+         StyledPopupValueRow {
+-            visible:  !(Battery.chargeState != 4 && Battery.energyRate == 0)
+             icon: "bolt"
+             label: {
+-                if (Battery.chargeState == 4) {
+-                    return Translation.tr("Fully charged");
+-                } else if (Battery.chargeState == 1) {
+-                    return Translation.tr("Charging:");
+-                } else {
+-                    return Translation.tr("Discharging:");
++                switch (Battery.measuredState) {
++                case "full": return Translation.tr("Fully charged");
++                case "measuring": return Translation.tr("Measuring…");
++                case "holding": return Translation.tr("Holding steady:");
++                case "charging": return Translation.tr("Charging:");
++                default: return Translation.tr("Draining:");
+                 }
+             }
+             value: {
+-                if (Battery.chargeState == 4) {
+-                    return "";
+-                } else {
+-                    return `${Battery.energyRate.toFixed(2)}W`;
++                const p = Battery.measuredPower;
++                switch (Battery.measuredState) {
++                case "full":
++                case "measuring": return "";
++                case "holding": return `±${Math.abs(p).toFixed(1)} W`;
++                default: return `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(2)} W`;
+                 }
+             }
+         }
+ 
+         StyledPopupValueRow {
++            visible: Battery.isDrainingWhilePluggedIn
++            icon: "warning"
++            label: Translation.tr("Plugged in, but the charger can't keep up")
++            value: ""
++        }
++
++        StyledPopupValueRow {
+             icon: "heart_check"
+             label: Translation.tr("Health:")
+             value: `${(Battery.health).toFixed(1)}%`
+diff -ruN a/modules/ii/lock/LockSurface.qml b/modules/ii/lock/LockSurface.qml
+--- a/modules/ii/lock/LockSurface.qml
++++ b/modules/ii/lock/LockSurface.qml
+@@ -303,9 +303,9 @@
+ 
+         IconAndTextPair {
+             visible: Battery.available
+-            icon: Battery.isCharging ? "bolt" : "battery_android_full"
++            icon: Battery.isEffectivelyCharging ? "bolt" : "battery_android_full"
+             text: Math.round(Battery.percentage * 100)
+-            color: (Battery.isLow && !Battery.isCharging) ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
++            color: (Battery.isLow && !Battery.isEffectivelyCharging) ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+         }
+ 
+         IconToolbarButton {
+diff -ruN a/modules/ii/overlay/OverlayTaskbar.qml b/modules/ii/overlay/OverlayTaskbar.qml
+--- a/modules/ii/overlay/OverlayTaskbar.qml
++++ b/modules/ii/overlay/OverlayTaskbar.qml
+@@ -92,7 +92,7 @@
+             id: boltIcon
+             anchors.verticalCenter: parent.verticalCenter
+             fill: 1
+-            text: Battery.isCharging ? "bolt" : "battery_android_full"
++            text: Battery.isEffectivelyCharging ? "bolt" : "battery_android_full"
+             color: batteryWidget.colText
+             iconSize: 24
+             animateChange: true
+diff -ruN a/modules/ii/verticalBar/BatteryIndicator.qml b/modules/ii/verticalBar/BatteryIndicator.qml
+--- a/modules/ii/verticalBar/BatteryIndicator.qml
++++ b/modules/ii/verticalBar/BatteryIndicator.qml
+@@ -9,7 +9,7 @@
+     id: root
+     property bool borderless: Config.options.bar.borderless
+     readonly property var chargeState: Battery.chargeState
+-    readonly property bool isCharging: Battery.isCharging
++    readonly property bool isCharging: Battery.isEffectivelyCharging
+     readonly property bool isPluggedIn: Battery.isPluggedIn
+     readonly property real percentage: Battery.percentage
+     readonly property bool isLow: percentage <= Config.options.battery.low / 100
+diff -ruN a/modules/waffle/looks/WIcons.qml b/modules/waffle/looks/WIcons.qml
+--- a/modules/waffle/looks/WIcons.qml
++++ b/modules/waffle/looks/WIcons.qml
+@@ -38,7 +38,7 @@
+     }
+ 
+     property string batteryIcon: {
+-        if (Battery.isCharging)
++        if (Battery.isEffectivelyCharging)
+             return "battery-charge";
+         if (Battery.isCriticalAndNotCharging)
+             return "battery-warning";
+diff -ruN a/services/Battery.qml b/services/Battery.qml
+--- a/services/Battery.qml
++++ b/services/Battery.qml
+@@ -22,15 +22,138 @@
+     property bool isSuspending: available && (percentage <= Config.options.battery.suspend / 100)
+     property bool isFull: available && (percentage >= Config.options.battery.full / 100)
+ 
+-    property bool isLowAndNotCharging: isLow && !isCharging
+-    property bool isCriticalAndNotCharging: isCritical && !isCharging
+-    property bool isSuspendingAndNotCharging: allowAutomaticSuspend && isSuspending && !isCharging
++    // Use the measured state (see measuredState below) rather than the firmware flag, so a
++    // laptop that drains while plugged in still gets low-battery alerts and auto-suspend.
++    property bool isLowAndNotCharging: isLow && !isEffectivelyCharging
++    property bool isCriticalAndNotCharging: isCritical && !isEffectivelyCharging
++    property bool isSuspendingAndNotCharging: allowAutomaticSuspend && isSuspending && !isEffectivelyCharging
+     property bool isFullAndCharging: isFull && isCharging
+ 
+     property real energyRate: UPower.displayDevice.changeRate
+     property real timeToEmpty: UPower.displayDevice.timeToEmpty
+     property real timeToFull: UPower.displayDevice.timeToFull
+ 
++    // --- Measured battery power ---
++    // Some firmware (e.g. Lenovo Legion) reports "Charging" whenever a charger is attached
++    // and exposes power_now unsigned, so a battery that drains because the charger can't
++    // keep up still shows "Charging: 20W". We take the direction from the trend of the
++    // stored energy (energy_now) and the magnitude from power_now.
++    property string batterySysfsPath: ""
++    property var energySamples: []          // [{ t: ms, e: Wh }]
++    property string lastSysfsStatus: ""
++    property real sysfsPowerNow: 0          // W, unsigned as reported by firmware
++    property real sysfsEnergyNow: 0         // Wh
++    property real sysfsEnergyFull: 0        // Wh
++    property real energyTrend: 0            // W, signed (+ = into battery), from energy_now
++    property bool measuredReady: false
++    readonly property int measureWindowMs: 45000
++    readonly property int minSpanMs: 15000
++    readonly property real holdThreshold: 0.75 // W; below this the trend is within noise
++
++    // Signed W, positive = energy going into the battery
++    property real measuredPower: {
++        if (!measuredReady) return 0;
++        if (Math.abs(energyTrend) < holdThreshold) return energyTrend;
++        const sign = energyTrend > 0 ? 1 : -1;
++        return sign * (sysfsPowerNow > 0 ? sysfsPowerNow : Math.abs(energyTrend));
++    }
++    // "full" | "measuring" | "holding" | "charging" | "draining"
++    property string measuredState: {
++        if (chargeState == UPowerDeviceState.FullyCharged) return "full";
++        if (!measuredReady) return "measuring";
++        if (Math.abs(energyTrend) < holdThreshold) return "holding";
++        return energyTrend > 0 ? "charging" : "draining";
++    }
++    property bool isDrainingWhilePluggedIn: isPluggedIn && measuredState === "draining"
++    // True when the battery is actually gaining (or holding) charge. Until a measurement is
++    // ready (first ~15 s after plugging/unplugging) it falls back to the firmware flag.
++    property bool isEffectivelyCharging: {
++        switch (measuredState) {
++        case "measuring": return isCharging;
++        case "charging": return true;
++        case "full":
++        case "holding": return isPluggedIn;
++        default: return false;
++        }
++    }
++    property real measuredTimeToFull: measuredState === "charging" ? (sysfsEnergyFull - sysfsEnergyNow) / measuredPower * 3600 : 0
++    property real measuredTimeToEmpty: measuredState === "draining" ? sysfsEnergyNow / -measuredPower * 3600 : 0
++
++    function sampleBattery() {
++        batteryUevent.reload();
++        const txt = batteryUevent.text();
++        const get = key => {
++            const m = txt.match(new RegExp("^POWER_SUPPLY_" + key + "=(-?\\d+)$", "m"));
++            return m ? Number(m[1]) : NaN;
++        };
++        const status = (txt.match(/^POWER_SUPPLY_STATUS=(.*)$/m) || [])[1] ?? "";
++        const volts = get("VOLTAGE_NOW") / 1e6;
++        let energyNow = get("ENERGY_NOW") / 1e6;
++        let energyFull = get("ENERGY_FULL") / 1e6;
++        let powerNow = get("POWER_NOW") / 1e6;
++        if (isNaN(energyNow)) { // charge-based batteries report µAh instead of µWh
++            energyNow = get("CHARGE_NOW") / 1e6 * volts;
++            energyFull = get("CHARGE_FULL") / 1e6 * volts;
++        }
++        if (isNaN(powerNow)) powerNow = Math.abs(get("CURRENT_NOW")) / 1e6 * volts;
++        if (isNaN(energyNow)) return;
++
++        // Plugging or unplugging changes direction instantly: start a fresh window
++        if (status !== root.lastSysfsStatus) {
++            root.energySamples = [];
++            root.measuredReady = false;
++            root.lastSysfsStatus = status;
++        }
++
++        const now = Date.now();
++        const samples = root.energySamples.filter(s => now - s.t <= root.measureWindowMs);
++        samples.push({ t: now, e: energyNow });
++        root.energySamples = samples;
++        root.sysfsEnergyNow = energyNow;
++        root.sysfsEnergyFull = isNaN(energyFull) ? 0 : energyFull;
++        root.sysfsPowerNow = isNaN(powerNow) ? 0 : Math.abs(powerNow);
++
++        const span = now - samples[0].t;
++        if (samples.length < 3 || span < root.minSpanMs) {
++            root.measuredReady = false;
++            return;
++        }
++        // Least-squares slope of energy over time: robust to the 10 mWh steps of energy_now
++        const n = samples.length;
++        const meanT = samples.reduce((a, s) => a + s.t, 0) / n;
++        const meanE = samples.reduce((a, s) => a + s.e, 0) / n;
++        let num = 0, den = 0;
++        for (const s of samples) {
++            num += (s.t - meanT) * (s.e - meanE);
++            den += (s.t - meanT) * (s.t - meanT);
++        }
++        root.energyTrend = den > 0 ? num / den * 3600000 : 0; // Wh/ms -> W
++        root.measuredReady = true;
++    }
++
++    Process {
++        id: findBatteryProc
++        running: true
++        command: ["sh", "-c", "for d in /sys/class/power_supply/*; do [ \"$(cat \"$d/type\" 2>/dev/null)\" = Battery ] && [ \"$(cat \"$d/scope\" 2>/dev/null)\" != Device ] && { echo \"$d\"; break; }; done"]
++        stdout: StdioCollector {
++            id: findBatteryCollector
++            onStreamFinished: root.batterySysfsPath = findBatteryCollector.text.trim()
++        }
++    }
++
++    FileView {
++        id: batteryUevent
++        path: root.batterySysfsPath !== "" ? root.batterySysfsPath + "/uevent" : ""
++    }
++
++    Timer {
++        interval: 2000
++        running: root.batterySysfsPath !== ""
++        repeat: true
++        triggeredOnStart: true
++        onTriggered: root.sampleBattery()
++    }
++
+     property real health: (function() {
+         const devList = UPower.devices.values;
+         for (let i = 0; i < devList.length; ++i) {
+@@ -50,8 +173,16 @@
+     })()
+ 
+ 
++    // The measured state can flip between draining and holding as load changes; don't
++    // repeat the same alert more often than this.
++    readonly property int alertCooldownMs: 5 * 60 * 1000
++    property real lastLowAlert: 0
++    property real lastCriticalAlert: 0
++
+     onIsLowAndNotChargingChanged: {
+         if (!root.available || !isLowAndNotCharging) return;
++        if (Date.now() - root.lastLowAlert < root.alertCooldownMs) return;
++        root.lastLowAlert = Date.now();
+         Quickshell.execDetached([
+             "notify-send", 
+             Translation.tr("Low battery"), 
+@@ -66,6 +197,8 @@
+ 
+     onIsCriticalAndNotChargingChanged: {
+         if (!root.available || !isCriticalAndNotCharging) return;
++        if (Date.now() - root.lastCriticalAlert < root.alertCooldownMs) return;
++        root.lastCriticalAlert = Date.now();
+         Quickshell.execDetached([
+             "notify-send", 
+             Translation.tr("Critically low battery"), 

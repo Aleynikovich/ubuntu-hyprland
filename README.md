@@ -69,6 +69,7 @@ Optional phases: `10` remove snaps, `45` EasyEffects/ddcutil, `70` VS Code, `80`
 - `./bar/install_bar.sh` patches `~/.config/quickshell/ii/modules/ii/bar/BarContent.qml` (original kept once as `BarContent.qml.orig`). Needs `cava`.
 - `./bar/bar_style.sh siri|liquid|bars|aurora|ripple|calm` switches the look live (default `ripple`, stored in `~/.config/bar-morph/style`).
 - `./bar/fix_activewindow.sh` makes the active-window widget follow the focused app with a single monitor.
+- `./bar/fix_battery_power.sh` makes the battery tooltip, bolt icons, low-battery alerts and auto-suspend follow the measured charge direction. The Legion firmware says "Charging" whenever a charger is attached, even while the battery drains on a 100 W USB-C charger, so the shell now reads the trend of `energy_now`. Rollback: `patch -R -p1 -d ~/.config/quickshell/ii < bar/battery-measured-power.patch`.
 - `./bar/shaders/build.sh` recompiles the shader with Qt's `qsb` after editing the `.frag` (keep it GLSL 120 / ES safe). The compiled `.qsb` is committed.
 - Rollback: copy `BarContent.qml.orig` back over `BarContent.qml` and delete `BarMorph.qml`, `cava_morph.conf` and `bar_morph.*.frag.qsb` from that folder.
 
