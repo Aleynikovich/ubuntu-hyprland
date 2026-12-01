@@ -21,14 +21,15 @@ hl.config({ misc = { session_lock_xray = false } })
 -- Optional: slowly spinning gradient on the focused border (keeps the GPU redrawing, so it costs battery). Uncomment to try.
 -- hl.animation({ leaf = "borderangle", enabled = true, speed = 60, bezier = "linear", style = "loop" })
 
--- Home desk: Samsung Odyssey G93SC (49" OLED, 5120x1440@240) over HDMI, directly above the laptop panel, horizontally centred on it.
--- The laptop panel is 3200x2000 at scale 1.25 = 2560x1600 logical, so the 5120-wide monitor starts 1280 px left of x=0 and ends 1440 px above y=0.
+-- Home desk: Samsung Odyssey G93SC (49" OLED, 5120x1440; 240 Hz over HDMI, 120 Hz through the USB-C dock), directly above the laptop panel, centred on it.
+-- auto-center-up instead of fixed coordinates: when the dock's link comes up degraded (3840x1080 only, see custom/scripts/dock-link-check.sh),
+-- a fixed -1280x-1440 left a 360 px gap above the panel that the pointer could not cross. Explicit mode, not highres: that would pick 3840x2160.
 -- The laptop panel is pinned to 0x0 too, otherwise "auto" places it to the right of whatever was connected first.
 -- Matched by description, not port (HDMI-A-1 can change). Scale 1: at 5120x1440 that is the native size. VRR stays off (flicker on OLED).
 hl.monitor({
     output = "desc:Samsung Electric Company Odyssey G93SC",
     mode = "5120x1440@240",
-    position = "-1280x-1440",
+    position = "auto-center-up",
     scale = 1,
 })
 hl.monitor({

@@ -39,6 +39,8 @@ for t in "$REPO"/templates/hypr-custom/*; do
   f=~/.config/hypr/custom/$(basename "$t")
   if [ -f "$f" ] && grep -q '[^[:space:]]' "$f"; then echo "skip (not empty): $f"; else install -m644 "$t" "$f"; echo "installed: $f"; fi
 done
+# Odyssey through the USB-C dock: retrain a degraded DisplayPort link at login/hotplug (hooked from custom/execs.lua; docs/hyprland-desktop.md)
+install -Dm755 "$REPO/templates/scripts/dock-link-check.sh" ~/.config/hypr/custom/scripts/dock-link-check.sh
 
 # hyprlock fallback: Ubuntu has no /etc/pam.d/hyprlock (PAM would fall back to "deny all"). Use the login policy,
 # the same one Quickshell's lock screen uses, instead of adding a file to /etc.
