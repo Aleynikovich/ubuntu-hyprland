@@ -36,6 +36,12 @@ for sec in ("barLeftSideMouseArea", "middleSection", "barRightSideMouseArea"):
         raise SystemExit(f"install_bar.sh: NOT patching, '{a.strip()}' not found in BarContent.qml (the shell was updated?)")
     i = s.index(a); ind = s[s.rindex("\n", 0, i) + 1:i]
     s = s.replace(a, a + f"{ind}transform: Translate {{ y: morph.centerShift }}\n", 1)
+# the clock group has a fixed width (360 px verbose) but clock + date + every util button + battery is wider, so the clock got squeezed
+# under the workspaces: both side groups take the clock group's content width when it is larger (equal, so the workspaces stay centred)
+side = "            implicitWidth: root.centerSideModuleWidth\n"
+if s.count(side) != 2:
+    raise SystemExit("install_bar.sh: NOT patching, centre side group widths not found in BarContent.qml (the shell was updated?)")
+s = s.replace(side, "            implicitWidth: Math.max(root.centerSideModuleWidth, rightCenterGroupContent.implicitWidth)\n")
 tmp = f"{target}.new.{os.getpid()}"
 open(tmp, "w").write(s)
 os.replace(tmp, target)
