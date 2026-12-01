@@ -37,3 +37,8 @@ end)
 hl.on("config.reloaded", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
 end)
+
+-- Wallpaper Engine does not follow new outputs (e.g. Odyssey DP-1 on the dock -> HDMI-A-1): restart WE Manager when one appears (custom/scripts/wallpaper-follow-outputs.sh)
+hl.on("monitor.added", function ()
+    hl.exec_cmd("$HOME/.config/hypr/custom/scripts/wallpaper-follow-outputs.sh")
+end)
