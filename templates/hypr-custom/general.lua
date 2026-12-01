@@ -28,7 +28,7 @@ hl.config({ misc = { session_lock_xray = false } })
 -- Matched by description, not port (HDMI-A-1 can change). Scale 1: at 5120x1440 that is the native size. VRR stays off (flicker on OLED).
 hl.monitor({
     output = "desc:Samsung Electric Company Odyssey G93SC",
-    mode = "5120x1440@240",
+    mode = "5120x1440@120",   -- 120, not 240: through the USB-C dock a 240 request is applied as an unadvertised mode and the screen stays black (2026-12-01). On HDMI 2.1 alone 240 works.
     position = "auto-center-up",
     scale = 1,
 })
