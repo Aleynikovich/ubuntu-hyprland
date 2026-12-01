@@ -2,15 +2,20 @@
 # Independent workspace groups per monitor. The laptop panel (eDP) owns 1-10; other physical monitors get 11-20, 21-30, ... sorted by
 # description, regardless of port. Only repair ownership and out-of-group active workspaces; never mirror another monitor's selection.
 # Windows on disconnected groups fold onto the laptop's matching workspace (12 -> 2), keeping SUPER+1..0 useful after unplugging.
+# Folds are remembered ($FOLDED) and undone when that group's monitor is back, e.g. after the Odyssey drops off during DPMS off (its
+# standby looks like an unplug, 2026-12-01). A folded window the user has since moved elsewhere stays where it is.
 # Virtual outputs are left alone. With only an external monitor (no laptop panel), do nothing.
 # Historical executable name retained for existing startup configs. Installed next to the shims by phase 50.
 set -u
 SOCK="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 GROUP=10
+FOLDED="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/sync-workspaces.folded.json"   # { address: { from, to } }
 
-# Print only ownership repairs (nothing when each monitor is already using its own group).
+# Print {cmds, folded}: the ownership repairs (none when each monitor is already using its own group) and the updated fold record.
 plan() {
-  jq -nr --argjson m "$(hyprctl monitors -j)" --argjson w "$(hyprctl workspaces -j)" --argjson c "$(hyprctl clients -j)" --argjson g "$GROUP" '
+  local folded; folded=$(cat "$FOLDED" 2>/dev/null) || folded='{}'
+  jq -nc --argjson m "$(hyprctl monitors -j)" --argjson w "$(hyprctl workspaces -j)" --argjson c "$(hyprctl clients -j)" --argjson g "$GROUP" \
+    --argjson fo "$folded" '
     # Virtual outputs (hyprctl output create headless: no make/model, e.g. a screen recorder'"'"'s canvas) are left alone: not
     # managed, their workspaces and windows not moved or folded
     ($m | map(select(.make == "" and .model == "" and (.name | startswith("eDP") | not)) | .name)) as $virt
@@ -20,19 +25,37 @@ plan() {
     | ($names[0] | startswith("eDP")) as $edp
     | [$mons[] | select(.focused)][0] as $f
     | select((($mons | length) > 1 or $edp) and $f != null and $f.activeWorkspace.id > 0)   # special workspaces have negative ids
-    | [ ($c[] | select($edp and .workspace.id > 0 and ((.workspace.id - 1) / $g | floor) >= ($names | length)
-                  and (.workspace.id as $i | $virtws | index($i) | not))
-           | "dispatch hl.dsp.window.move({ workspace = \((.workspace.id - 1) % $g + 1), follow = false, window = \"address:\(.address)\" })"),
+    # Folds: windows on a group with no monitor go to the laptop. Restores: remembered folds whose group has a monitor again and
+    # that are still where they were folded to.
+    | [$c[] | select($edp and .workspace.id > 0 and ((.workspace.id - 1) / $g | floor) >= ($names | length)
+             and (.workspace.id as $i | $virtws | index($i) | not))
+       | {address, from: .workspace.id, to: ((.workspace.id - 1) % $g + 1)}] as $folds
+    | [$c[] | . as $x | $fo[$x.address] // empty | select(((.from - 1) / $g | floor) < ($names | length) and $x.workspace.id == .to)
+       | {address: $x.address, from}] as $restores
+    | ($c | map(.address)) as $live
+    | ($fo | with_entries(select(.key as $a | ($live | index($a)) and ($restores | map(.address) | index($a) | not)))
+       + ($folds | map({key: .address, value: {from, to}}) | from_entries)) as $newfo
+    | [ ($folds[] | "dispatch hl.dsp.window.move({ workspace = \(.to), follow = false, window = \"address:\(.address)\" })"),
+        ($restores[] | "dispatch hl.dsp.window.move({ workspace = \(.from), follow = false, window = \"address:\(.address)\" })"),
         ($w[] | select(.id > 0 and (.monitor as $n | $virt | index($n) | not)) | ((.id - 1) / $g | floor) as $k
            | select($k < ($names | length) and .monitor != $names[$k])
            | "dispatch hl.dsp.workspace.move({ workspace = \(.id), monitor = \"\($names[$k])\" })"),
         ($mons | to_entries[] | select(.value.activeWorkspace.id > 0)
            | (.key * $g + ((.value.activeWorkspace.id - 1) % $g) + 1) as $t | select(.value.activeWorkspace.id != $t)
            | "dispatch hl.dsp.focus({ monitor = \"\(.value.name)\" }) ; dispatch hl.dsp.focus({ workspace = \($t) })") ]
-    | select(length > 0)
-    | . + ["dispatch hl.dsp.focus({ monitor = \"\($f.name)\" })"] | join(" ; ")'
+    | {cmds: (if length > 0 then . + ["dispatch hl.dsp.focus({ monitor = \"\($f.name)\" })"] | join(" ; ") else "" end),
+       restored: ($restores | length), folded: $newfo}'
 }
-sync() { local c; c=$(plan 2>/dev/null) && [ -n "$c" ] && hyprctl --batch "$c" >/dev/null; return 0; }
+# A restore recreates workspaces 11.. wherever focus is; the second pass moves them onto their monitor.
+sync() {
+  local p c pass
+  for pass in 1 2; do
+    p=$(plan 2>/dev/null) && [ -n "$p" ] || return 0
+    jq -c .folded <<<"$p" > "$FOLDED.tmp" && mv "$FOLDED.tmp" "$FOLDED"
+    c=$(jq -r .cmds <<<"$p"); [ -n "$c" ] && hyprctl --batch "$c" >/dev/null
+    [ "$(jq .restored <<<"$p")" -gt 0 ] || return 0
+  done
+}
 
 # One instance per Hyprland session (a second one would fight the first); the lock goes with the process.
 exec 9>"$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/sync-workspaces.lock"
