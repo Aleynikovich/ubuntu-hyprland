@@ -1,8 +1,7 @@
-# Two lines: [ path ][ git ] ......... [ duration ] [ time ]  /  ❯
+# Two lines: one bar [ path ][ git ] ......... [ duration ] [ time ]  /  ❯
 format = """
-[](mauve)[󰝰 ](bg:mauve fg:crust)$directory[](mauve)$git_branch$git_status$fill$cmd_duration$time
+[](blue)$directory[](fg:blue bg:surface0)$git_branch$git_status[](surface0)$fill$cmd_duration[](surface0)$time[](surface0)
 $character"""
-
 add_newline = true
 palette = "catppuccin_macchiato"
 
@@ -34,47 +33,38 @@ base = "#24273a"
 mantle = "#1e2030"
 crust = "#181926"
 
-
 [character]
-success_symbol = "[❯](bold mauve)"
+success_symbol = "[❯](bold blue)"
 error_symbol = "[❯](bold red)"
 
 [directory]
-style = "bg:mauve fg:crust bold"
-format = "[$path]($style)[$read_only]($read_only_style)"
-truncation_length = 4
+style = "bg:blue fg:crust bold"
+format = "[ $path ]($style)[$read_only]($read_only_style)"
+truncation_length = 3
 truncation_symbol = "…/"
 truncate_to_repo = true
-home_symbol = "~"
-read_only = " 󰌾"
-read_only_style = "bg:mauve fg:red"
-
-[directory.substitutions]
-"Documents" = "󰈙 Documents"
-"Downloads" = " Downloads"
-"Pictures" = " Pictures"
-"src" = " src"
-".config" = " .config"
+read_only = "\U000f033e "
+read_only_style = "bg:blue fg:red"
 
 [git_branch]
-symbol = "\ue0a0"
-style = "bg:surface1 fg:pink bold"
-format = " [](surface1)[ $symbol $branch]($style)"
+symbol = ""
+style = "bg:surface0 fg:green bold"
+format = "[ $symbol $branch]($style)"
 
 [git_status]
-style = "bg:surface1 fg:yellow bold"
-format = "[( $all_status$ahead_behind)]($style)[ ](surface1)"
+style = "bg:surface0 fg:peach"
+format = "[( $all_status$ahead_behind)]($style)[ ](bg:surface0)"
 
 [fill]
 symbol = " "
 
 [cmd_duration]
 min_time = 2000
-style = "fg:peach"
-format = "[ \U000f1442 $duration ]($style)"
+style = "fg:yellow"
+format = "[\U000f1442 $duration ]($style)"
 
 [time]
 disabled = false
 time_format = "%H:%M"
-style = "fg:overlay1"
-format = "[ \U000f0954 $time ]($style)"
+style = "bg:surface0 fg:subtext0"
+format = "[\U000f0954 $time]($style)"
