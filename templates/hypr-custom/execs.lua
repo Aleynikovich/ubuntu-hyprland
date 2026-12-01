@@ -33,3 +33,7 @@ end)
 hl.on("monitor.added", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
 end)
+-- A reload re-applies the config's 120 Hz; the script switches back to 240 where the link offers it
+hl.on("config.reloaded", function ()
+    hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
+end)
