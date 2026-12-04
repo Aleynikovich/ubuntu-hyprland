@@ -32,14 +32,40 @@ read -rp "Continue? [y/N] " ok
 [ "$ok" = y ] || [ "$ok" = Y ] || exit 1
 
 # 1. Make sure nothing of the old user is still running. Stop SDDM first: with autologin it would
-#    log the old user straight back in. It is started again at the end (also if this script fails).
+#    log the old user straight back in. With linger on, systemd restarts the user's services
+#    (syncthing, pipewire...) as soon as they are killed, so switch linger off for the rename.
+#    Docker containers whose processes run as the user's UID are stopped too. All of these come
+#    back at the end, also if this script fails.
 SDDM_WAS_ACTIVE=0
+LINGER=0
+RENAMED=0
+CONTAINERS=()
+cleanup() {
+  if [ $LINGER = 1 ]; then
+    if [ $RENAMED = 1 ]; then u=$NEW; else u=$OLD; fi
+    loginctl enable-linger "$u" && echo "linger on again for $u"
+  fi
+  for c in "${CONTAINERS[@]}"; do docker start "$c" >/dev/null && echo "started container $c again"; done
+  if [ $SDDM_WAS_ACTIVE = 1 ]; then echo "starting SDDM again"; systemctl start sddm; fi
+}
+trap cleanup EXIT
 if systemctl is-active -q sddm; then
   SDDM_WAS_ACTIVE=1
-  trap 'echo "starting SDDM again"; systemctl start sddm' EXIT
   systemctl stop sddm
 fi
+if [ -e /var/lib/systemd/linger/"$OLD" ]; then
+  LINGER=1
+  loginctl disable-linger "$OLD"
+fi
+OLD_UID=$(id -u "$OLD")
 loginctl terminate-user "$OLD" 2>/dev/null || true
+systemctl stop "user@$OLD_UID.service" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -u "$OLD" >/dev/null || break; sleep 1; done
+# Containers show up as processes of the UID; their cgroup names the container.
+for c in $(for p in $(pgrep -u "$OLD"); do sed -n 's#.*/docker-\([0-9a-f]\{12\}\).*\.scope$#\1#p' "/proc/$p/cgroup" 2>/dev/null; done | sort -u); do
+  name=$(docker inspect -f '{{.Name}}' "$c" | tr -d /)
+  docker stop -t 20 "$c" >/dev/null && CONTAINERS+=("$name") && echo "stopped container $name (runs as $OLD's UID)"
+done
 for _ in 1 2 3 4 5; do pgrep -u "$OLD" >/dev/null || break; sleep 1; done
 if pgrep -u "$OLD" >/dev/null; then
   pgrep -a -u "$OLD"
@@ -48,11 +74,12 @@ fi
 
 # 2. User, group, home.
 usermod -l "$NEW" -d "$NEW_HOME" -m "$OLD"
+RENAMED=1
 getent group "$OLD" >/dev/null && groupmod -n "$NEW" "$OLD"
 
 # 3. Files keyed by user name that usermod doesn't touch.
 sed -i "s/^$OLD:/$NEW:/" /etc/subuid /etc/subgid
-for f in /var/spool/cron/crontabs/"$OLD" /var/lib/AccountsService/users/"$OLD" /var/lib/systemd/linger/"$OLD"; do
+for f in /var/spool/cron/crontabs/"$OLD" /var/lib/AccountsService/users/"$OLD"; do
   if [ -e "$f" ]; then mv "$f" "$(dirname "$f")/$NEW"; echo "moved $f"; fi
 done
 
