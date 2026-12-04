@@ -89,6 +89,14 @@ for f in /etc/sddm.conf /etc/sddm.conf.d/*.conf; do
   sed -i "s/^User=$OLD\$/User=$NEW/" "$f" && echo "autologin now $NEW in $f"
 done
 
+# Looking Glass shared memory (phase 94) is owned by the user: with an unknown user tmpfiles
+# creates it as root and the client can't open it.
+f=/etc/tmpfiles.d/10-looking-glass.conf
+if [ -f "$f" ] && grep -q " $OLD " "$f"; then
+  sed -i "s/ $OLD / $NEW /" "$f" && echo "Looking Glass shm now owned by $NEW"
+  rm -f /dev/shm/looking-glass && systemd-tmpfiles --create "$f"
+fi
+
 # 4. Keep old absolute paths working.
 ln -s "$NEW_HOME" "$OLD_HOME"
 
@@ -100,7 +108,8 @@ if [ -d "$P" ]; then
   for d in "$P/$OLD_KEY"*; do
     [ -d "$d" ] || continue
     n=$P/$NEW_KEY${d#"$P/$OLD_KEY"}
-    [ -e "$n" ] || { ln -s "$(basename "$d")" "$n"; chown -h "$NEW:$NEW" "$n"; }
+    # The names start with "-": without "--" basename and ln read them as options and set -e aborts.
+    [ -e "$n" ] || { ln -s -- "$(basename -- "$d")" "$n"; chown -h "$NEW:$NEW" "$n"; }
   done
 fi
 
