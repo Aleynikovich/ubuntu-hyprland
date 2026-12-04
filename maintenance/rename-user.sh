@@ -64,6 +64,37 @@ if [ -d "$P" ]; then
   done
 fi
 
+# 6. Configs that only take absolute paths (the rest use $HOME, ~ or %h): rewrite as the new user,
+#    so ownership is kept. Missing files are skipped.
+cd "$NEW_HOME"
+ABS_FILES=(
+  .config/illogical-impulse/config.json
+  .config/hypr/xdph.conf
+  .config/hypr/hyprlock/colors.conf
+  .config/gtk-3.0/bookmarks
+  .config/remmina/remmina.pref
+  .config/we-manager/config.json
+  .config/Code/User/settings.json
+  .config/Code/User/profiles/*/settings.json
+  repos/ubuntu-hyprland/templates/libvirt-win11.xml
+  repos/ubuntu-hyprland/templates/libvirt-win11-qxl.xml
+)
+for f in "${ABS_FILES[@]}"; do
+  [ -f "$f" ] && grep -q "$OLD_HOME/" "$f" || continue
+  runuser -u "$NEW" -- sed -i "s#$OLD_HOME/#$NEW_HOME/#g" "$f" && echo "rewrote ~/$f"
+done
+cd /
+
+# 7. libvirt VMs whose definition points into the old home (e.g. a shared Downloads folder).
+if command -v virsh >/dev/null; then
+  for d in $(virsh -c qemu:///system list --all --name); do
+    x=$(virsh -c qemu:///system dumpxml --inactive "$d")
+    if grep -q "$OLD_HOME/" <<<"$x"; then
+      sed "s#$OLD_HOME/#$NEW_HOME/#g" <<<"$x" | virsh -c qemu:///system define /dev/stdin >/dev/null && echo "updated VM $d"
+    fi
+  done
+fi
+
 # Leftover references, for information.
 left=$(grep -l "\b$OLD\b" /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/subuid /etc/subgid /etc/sudoers /etc/sudoers.d/* 2>/dev/null || true)
 [ -z "$left" ] || echo "note: $OLD still mentioned in: $left"
