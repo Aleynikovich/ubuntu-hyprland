@@ -76,15 +76,16 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 7, bezier = "menu_de
 -- Tiling animations (2026-12-04). When a window opens or closes, the neighbours change size. The app draws one new frame at the final size,
 -- and Hyprland stretches that frame to the animated box until the animation ends. The dots used emphasizedDecel at 300 ms: about 70% of
 -- the movement happens in the first ~5 frames (big jumps), then a long crawl with the content visibly stretched or squashed. That read as
--- low FPS. easeOutCubic moves at most ~9% per frame at 165 Hz.
--- New windows grow from 30% size over 300 ms, the same time the neighbours take to make room, so the new window visibly grows into its
--- slot. (At 200 ms from 90% it just appeared: the app's first frame often arrives when the animation is already half over.)
-hl.curve("tileEase", { type = "bezier", points = {{0.33, 1}, {0.68, 1}} })
-hl.animation({ leaf = "windowsMove", enabled = true, speed = 3,   bezier = "tileEase", style = "slide" })
-hl.animation({ leaf = "windowsIn",   enabled = true, speed = 3,   bezier = "tileEase", style = "popin 30%" })
-hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2,   bezier = "tileEase" })
-hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.5, bezier = "tileEase", style = "popin 90%" })
-hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.5, bezier = "tileEase" })
+-- low FPS. tileEase (CSS "ease") starts gently and glides into place, so no frame jumps far.
+-- New windows grow from 30% size over 400 ms, the same time the neighbours take to make room, so the new window visibly grows into its
+-- slot. (At 200 ms from 90% it just appeared: the app's first frame often arrives when the animation is already half over.) The fade is
+-- shorter so the window is opaque for the end of its growth; closing is a bit quicker than opening.
+hl.curve("tileEase", { type = "bezier", points = {{0.25, 0.1}, {0.25, 1}} })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 4,   bezier = "tileEase", style = "slide" })
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 4,   bezier = "tileEase", style = "popin 30%" })
+hl.animation({ leaf = "fadeIn",      enabled = true, speed = 3,   bezier = "tileEase" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 2.5, bezier = "tileEase", style = "popin 80%" })
+hl.animation({ leaf = "fadeOut",     enabled = true, speed = 2.5, bezier = "tileEase" })
 
 -- Dwindle: smart split (new window goes to the side of the cursor) and smart resizing. A tweak to the dots' defaults, kept here so a dots update doesn't lose it.
 hl.config({ dwindle = { smart_split = true, smart_resizing = true } })
