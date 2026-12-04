@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Rename a login (user, personal group, home folder) and leave a symlink at the old home path so
+# configs with the old path hard-coded keep working. UID/GID stay the same, so file ownership and
+# group memberships (sudo, docker, libvirt...) carry over.
+#
+# The user being renamed must be fully logged out, so run this from another admin account
+# (e.g. a temporary one on a text console). The home folder is usually 750, so the other account
+# can't read this repo: copy the script out first, as the user being renamed:
+#   sudo install -m 755 maintenance/rename-user.sh /usr/local/sbin/rename-user
+# then, logged in as the other admin:
+#   sudo rename-user                # alex-kalis -> aley
+#   sudo rename-user OLD NEW
+set -euo pipefail
+
+OLD=${1:-alex-kalis}
+NEW=${2:-aley}
+
+die() { echo "error: $*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "run as root: sudo $0 $*"
+getent passwd "$OLD" >/dev/null || die "no user $OLD"
+! getent passwd "$NEW" >/dev/null || die "user $NEW already exists"
+! getent group "$NEW" >/dev/null || die "group $NEW already exists"
+[ "${SUDO_USER:-}" != "$OLD" ] || die "you are $OLD: log in as another admin account instead"
+
+OLD_HOME=$(getent passwd "$OLD" | cut -d: -f6)
+NEW_HOME=/home/$NEW
+[ ! -e "$NEW_HOME" ] || die "$NEW_HOME already exists"
+
+echo "Rename $OLD -> $NEW, move $OLD_HOME -> $NEW_HOME, symlink $OLD_HOME -> $NEW_HOME"
+read -rp "Continue? [y/N] " ok
+[ "$ok" = y ] || [ "$ok" = Y ] || exit 1
+
+# 1. Make sure nothing of the old user is still running.
+loginctl terminate-user "$OLD" 2>/dev/null || true
+for _ in 1 2 3 4 5; do pgrep -u "$OLD" >/dev/null || break; sleep 1; done
+if pgrep -u "$OLD" >/dev/null; then
+  pgrep -a -u "$OLD"
+  die "$OLD still has processes (above): log out everywhere, or reboot and run this first thing"
+fi
+
+# 2. User, group, home.
+usermod -l "$NEW" -d "$NEW_HOME" -m "$OLD"
+getent group "$OLD" >/dev/null && groupmod -n "$NEW" "$OLD"
+
+# 3. Files keyed by user name that usermod doesn't touch.
+sed -i "s/^$OLD:/$NEW:/" /etc/subuid /etc/subgid
+for f in /var/spool/cron/crontabs/"$OLD" /var/lib/AccountsService/users/"$OLD" /var/lib/systemd/linger/"$OLD"; do
+  if [ -e "$f" ]; then mv "$f" "$(dirname "$f")/$NEW"; echo "moved $f"; fi
+done
+
+# 4. Keep old absolute paths working.
+ln -s "$NEW_HOME" "$OLD_HOME"
+
+# 5. Claude Code keys project memory by path: point the new path names at the old folders.
+P=$NEW_HOME/.claude/projects
+OLD_KEY=$(echo "$OLD_HOME" | tr / -)
+NEW_KEY=$(echo "$NEW_HOME" | tr / -)
+if [ -d "$P" ]; then
+  for d in "$P/$OLD_KEY"*; do
+    [ -d "$d" ] || continue
+    n=$P/$NEW_KEY${d#"$P/$OLD_KEY"}
+    [ -e "$n" ] || { ln -s "$(basename "$d")" "$n"; chown -h "$NEW:$NEW" "$n"; }
+  done
+fi
+
+# Leftover references, for information.
+left=$(grep -l "\b$OLD\b" /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/subuid /etc/subgid /etc/sudoers /etc/sudoers.d/* 2>/dev/null || true)
+[ -z "$left" ] || echo "note: $OLD still mentioned in: $left"
+
+echo
+echo "Done: $(id "$NEW")"
+echo "Log in as $NEW. Once all is well, remove the temporary admin: sudo deluser --remove-home <name>"
