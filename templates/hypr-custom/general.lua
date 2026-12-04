@@ -73,5 +73,16 @@ hl.config({
 })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 7, bezier = "menu_decel", style = "fade" })
 
+-- Tiling animations (2026-12-04). When a window opens or closes, the neighbours change size. The app draws one new frame at the final size,
+-- and Hyprland stretches that frame to the animated box until the animation ends. The dots used emphasizedDecel at 300 ms: about 70% of
+-- the movement happens in the first ~5 frames (big jumps), then a long crawl with the content visibly stretched or squashed. That read as
+-- low FPS. easeOutCubic moves at most ~9% per frame at 165 Hz, and 200 ms keeps the stretched phase short.
+hl.curve("tileEase", { type = "bezier", points = {{0.33, 1}, {0.68, 1}} })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 2,   bezier = "tileEase", style = "slide" })
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2,   bezier = "tileEase", style = "popin 90%" })
+hl.animation({ leaf = "fadeIn",      enabled = true, speed = 1.5, bezier = "tileEase" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.5, bezier = "tileEase", style = "popin 90%" })
+hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.5, bezier = "tileEase" })
+
 -- Dwindle: smart split (new window goes to the side of the cursor) and smart resizing. A tweak to the dots' defaults, kept here so a dots update doesn't lose it.
 hl.config({ dwindle = { smart_split = true, smart_resizing = true } })
