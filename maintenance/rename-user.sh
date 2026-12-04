@@ -8,7 +8,7 @@
 # can't read this repo: copy the script out first, as the user being renamed:
 #   sudo install -m 755 maintenance/rename-user.sh /usr/local/sbin/rename-user
 # then, logged in as the other admin:
-#   sudo rename-user                # alex-kalis -> aley
+#   sudo rename-user                # alex-kalis -> aley (from a text console, Ctrl+Alt+F3: SDDM autologin is fine)
 #   sudo rename-user OLD NEW
 set -euo pipefail
 
@@ -31,7 +31,14 @@ echo "Rename $OLD -> $NEW, move $OLD_HOME -> $NEW_HOME, symlink $OLD_HOME -> $NE
 read -rp "Continue? [y/N] " ok
 [ "$ok" = y ] || [ "$ok" = Y ] || exit 1
 
-# 1. Make sure nothing of the old user is still running.
+# 1. Make sure nothing of the old user is still running. Stop SDDM first: with autologin it would
+#    log the old user straight back in. It is started again at the end (also if this script fails).
+SDDM_WAS_ACTIVE=0
+if systemctl is-active -q sddm; then
+  SDDM_WAS_ACTIVE=1
+  trap 'echo "starting SDDM again"; systemctl start sddm' EXIT
+  systemctl stop sddm
+fi
 loginctl terminate-user "$OLD" 2>/dev/null || true
 for _ in 1 2 3 4 5; do pgrep -u "$OLD" >/dev/null || break; sleep 1; done
 if pgrep -u "$OLD" >/dev/null; then
@@ -47,6 +54,12 @@ getent group "$OLD" >/dev/null && groupmod -n "$NEW" "$OLD"
 sed -i "s/^$OLD:/$NEW:/" /etc/subuid /etc/subgid
 for f in /var/spool/cron/crontabs/"$OLD" /var/lib/AccountsService/users/"$OLD" /var/lib/systemd/linger/"$OLD"; do
   if [ -e "$f" ]; then mv "$f" "$(dirname "$f")/$NEW"; echo "moved $f"; fi
+done
+
+# SDDM autologin (phase 80) names the user.
+for f in /etc/sddm.conf /etc/sddm.conf.d/*.conf; do
+  [ -f "$f" ] && grep -q "^User=$OLD\$" "$f" || continue
+  sed -i "s/^User=$OLD\$/User=$NEW/" "$f" && echo "autologin now $NEW in $f"
 done
 
 # 4. Keep old absolute paths working.
@@ -101,4 +114,5 @@ left=$(grep -l "\b$OLD\b" /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/s
 
 echo
 echo "Done: $(id "$NEW")"
-echo "Log in as $NEW. Once all is well, remove the temporary admin: sudo deluser --remove-home <name>"
+[ $SDDM_WAS_ACTIVE = 1 ] && echo "SDDM starts again now and logs $NEW in (back on Ctrl+Alt+F1 if it doesn't switch)."
+echo "Once all is well, remove the temporary admin: sudo deluser --remove-home <name>"
