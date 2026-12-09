@@ -7,9 +7,14 @@ import Quickshell.Services.UPower
 import qs.modules.common
 
 // Lite mode: while game mode is on (Quickshell toggle, ~/.local/state/hypr-gamemode) or the power profile is power-saver:
-// - the Wallpaper Engine renderer (linux-wallpaperengine, started by WE Manager) is frozen with SIGSTOP and keeps its
-//   last frame on screen; SIGCONT resumes it. Re-applied every 15 s so an engine that WE Manager restarts (playlist,
-//   another wallpaper) is frozen too.
+// - game mode frees as much as it can for the game (or Isaac Sim): it kills WE Manager and its renderer
+//   (linux-wallpaperengine, ~1.2 GB of VRAM; the desktop shows the shell's plain background meanwhile) and stops
+//   syncthing.service. Each one that was running leaves a flag in ~/.local/state; leaving game mode starts exactly those
+//   again (ii-wallpaper-start restores the last wallpaper). A frozen renderer still held all its VRAM: with Isaac Sim
+//   using 3.6 GB of the 8 GB card, the screenshot region selector could not allocate its surface (EGL_BAD_ALLOC, 2026-12-09).
+// - power-saver only freezes the renderer with SIGSTOP (it keeps its last frame on screen); SIGCONT resumes it.
+// Re-applied every 15 s, so a WE Manager restarted by hand in game mode is killed again and an engine it restarts
+// (playlist, another wallpaper) in power-saver is frozen too.
 // - shell panels are drawn opaque (Appearance.liteMode): their translucent colours are meant to sit on blur, and with
 //   blur off whatever is behind a sidebar showed through it.
 // - power-saver also turns Hyprland's blur and animations off (game mode already does, with more). It creates
@@ -32,9 +37,34 @@ Singleton {
 
     function load() {}
 
+    readonly property string weFlag: `${stateDir}/hypr-gamemode-stopped-wallpaper`
+    readonly property string syncFlag: `${stateDir}/hypr-gamemode-stopped-syncthing`
+
+    // pkill/pgrep match process names (linux-wallpaper is truncated by the kernel), never this command line
+    readonly property string freeCmd: `
+        if pgrep -x we-manager >/dev/null || pgrep -x linux-wallpaper >/dev/null; then
+            mkdir -p "${stateDir}"; touch "${weFlag}"
+            pkill -x we-manager
+            pkill -CONT linux-wallpaper; pkill linux-wallpaper   # a stopped process only acts on SIGTERM once resumed
+            for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x we-manager >/dev/null || pgrep -x linux-wallpaper >/dev/null || break; sleep 0.5; done
+            pkill -KILL -x we-manager; pkill -KILL linux-wallpaper
+        fi
+        if systemctl --user -q is-active syncthing.service; then
+            mkdir -p "${stateDir}"; touch "${syncFlag}"; systemctl --user stop syncthing.service
+        fi`
+
+    function restoreCmd(signal) {
+        return `
+        if [ -e "${weFlag}" ]; then
+            rm -f "${weFlag}"
+            pgrep -x we-manager >/dev/null || setsid -f "$HOME/.local/bin/ii-wallpaper-start" >/dev/null 2>&1
+        fi
+        if [ -e "${syncFlag}" ]; then rm -f "${syncFlag}"; systemctl --user start syncthing.service; fi
+        pkill ${signal} linux-wallpaper`;
+    }
+
     function applyWallpaper() {
-        // pkill matches the process name (linux-wallpaper, truncated by the kernel), never this command line
-        Quickshell.execDetached(["pkill", root.active ? "-STOP" : "-CONT", "linux-wallpaper"]);
+        Quickshell.execDetached(["bash", "-c", root.gameMode ? root.freeCmd : root.restoreCmd(root.powerSaver ? "-STOP" : "-CONT")]);
     }
 
     // Lua config (Hyprland 0.56): `hyprctl keyword` is refused, runtime changes go through `hyprctl eval`, one hl.config per call

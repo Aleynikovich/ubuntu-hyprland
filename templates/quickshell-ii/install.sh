@@ -5,7 +5,7 @@
 # Copies the QML files over ~/.config/quickshell/ii and registers the types (chooser entries + availableToggleTypes). Idempotent;
 # the two patched shell files are saved once as *.orig next to them. They then show up unused in the sidebar's edit mode.
 # Also replaces upstream's GameModeToggle.qml (adds: drop the custom blur/translucency rule, performance power profile),
-# adds services/LiteMode.qml (game mode or power-saver: Wallpaper Engine frozen, opaque panels; power-saver also turns blur and
+# adds services/LiteMode.qml (game mode: Wallpaper Engine and syncthing stopped; power-saver: Wallpaper Engine frozen; both: opaque panels; power-saver also turns blur and
 # animations off; started from shell.qml, Appearance.qml gets a liteMode switch)
 # and fixes the venv shebang of two dots scripts for dash (see below).
 # Rollback: restore the *.orig files and delete the new .qml files.
