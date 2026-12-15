@@ -1,0 +1,233 @@
+#!/usr/bin/python3
+"""Bluetooth pairing agent for the Hyprland session: asks Pair / Reject in a desktop notification.
+
+Without an agent BlueZ refuses every pairing that needs a confirmation ("No agent available for
+request type 2"), including the "Just Works" pairing of Xbox controllers. Plasma and GNOME bring
+their own agent; this session had none. Registers as BlueZ's default agent (capability
+DisplayYesNo: never asks to type a code) and asks through the notification server. No answer
+within 30 s, or closing the notification, rejects. It never accepts on its own: an agent that
+always says yes would let anyone in range pair a fake keyboard while the adapter is pairable.
+Re-registers when bluetoothd restarts. Phase 87 installs it to ~/.local/bin and starts it from
+~/.config/hypr/custom/execs.lua (log: journalctl --user -t bt-pair-agent).
+"""
+import fcntl
+import os
+import sys
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+AGENT_PATH = "/hii/bt_pair_agent"
+CAPABILITY = "DisplayYesNo"
+ASK_SECONDS = 30
+BLUEZ = "org.bluez"
+AGENT_IFACE = "org.bluez.Agent1"
+DEVICE_IFACE = "org.bluez.Device1"
+PROPS_IFACE = "org.freedesktop.DBus.Properties"
+NOTIFY = "org.freedesktop.Notifications"
+NOTIFY_PATH = "/org/freedesktop/Notifications"
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+class Rejected(dbus.DBusException):
+    _dbus_error_name = "org.bluez.Error.Rejected"
+
+
+class Prompts:
+    """Questions and notices as desktop notifications; each question gets exactly one answer."""
+
+    def __init__(self, session):
+        self.bus = session
+        self.pending = {}  # notification id -> (on_yes, on_no, timeout source id)
+        session.add_signal_receiver(self._action, "ActionInvoked", NOTIFY, path=NOTIFY_PATH)
+        session.add_signal_receiver(self._closed, "NotificationClosed", NOTIFY, path=NOTIFY_PATH)
+
+    def _server(self):
+        return dbus.Interface(self.bus.get_object(NOTIFY, NOTIFY_PATH), NOTIFY)
+
+    def notice(self, summary, body):
+        try:
+            self._server().Notify("Bluetooth", dbus.UInt32(0), "bluetooth", summary, body,
+                                  dbus.Array([], signature="s"),
+                                  dbus.Dictionary({}, signature="sv"), 20000)
+        except dbus.DBusException as e:
+            log(f"notification failed: {e}")
+
+    def ask(self, summary, body, on_yes, on_no):
+        try:
+            nid = int(self._server().Notify(
+                "Bluetooth", dbus.UInt32(0), "bluetooth", summary, body,
+                dbus.Array(["pair", "Pair", "reject", "Reject"], signature="s"),
+                dbus.Dictionary({"urgency": dbus.Byte(2)}, signature="sv"), ASK_SECONDS * 1000))
+        except dbus.DBusException as e:
+            log(f"notification failed, rejecting: {e}")
+            on_no()
+            return None
+        src = GLib.timeout_add_seconds(ASK_SECONDS + 2, self._expire, nid)
+        self.pending[nid] = (on_yes, on_no, src)
+        return nid
+
+    def dismiss(self, nid):
+        """Withdraw a question (BlueZ cancelled the request): answers no, closes the notification."""
+        self._finish(nid, accepted=False)
+
+    def _finish(self, nid, accepted):
+        entry = self.pending.pop(nid, None)
+        if entry is None:
+            return
+        on_yes, on_no, src = entry
+        GLib.source_remove(src)
+        try:
+            self._server().CloseNotification(dbus.UInt32(nid))
+        except dbus.DBusException:
+            pass
+        (on_yes if accepted else on_no)()
+
+    def _action(self, nid, key):
+        self._finish(int(nid), accepted=(key == "pair"))
+
+    def _closed(self, nid, _reason):
+        self._finish(int(nid), accepted=False)
+
+    def _expire(self, nid):
+        self._finish(nid, accepted=False)
+        return False
+
+
+class Agent(dbus.service.Object):
+    def __init__(self, system, prompts):
+        super().__init__(system, AGENT_PATH)
+        self.system = system
+        self.prompts = prompts
+        self.open = None        # notification id of the question on screen, for Cancel
+        self.to_trust = set()   # devices the user said Pair to: trusted once the bond exists
+        system.add_signal_receiver(self._props_changed, "PropertiesChanged", PROPS_IFACE, BLUEZ,
+                                   path_keyword="path")
+
+    def _prop(self, device, name, default=None):
+        try:
+            props = dbus.Interface(self.system.get_object(BLUEZ, device), PROPS_IFACE)
+            return props.Get(DEVICE_IFACE, name)
+        except dbus.DBusException:
+            return default
+
+    def _name(self, device):
+        return str(self._prop(device, "Alias", device.rsplit("dev_", 1)[-1].replace("_", ":")))
+
+    def _ask(self, device, summary, body, ok, err, trust):
+        name = self._name(device)
+
+        def yes():
+            self.open = None
+            if trust:
+                self.to_trust.add(str(device))
+            log(f"accepted: {name} ({summary})")
+            ok()
+
+        def no():
+            self.open = None
+            log(f"rejected: {name} ({summary})")
+            err(Rejected("Rejected"))
+
+        self.open = self.prompts.ask(summary.format(name=name), body.format(name=name), yes, no)
+
+    def _props_changed(self, iface, changed, _invalidated, path=None):
+        if iface == DEVICE_IFACE and changed.get("Paired") and path in self.to_trust:
+            self.to_trust.discard(path)
+            try:
+                dbus.Interface(self.system.get_object(BLUEZ, path), PROPS_IFACE).Set(
+                    DEVICE_IFACE, "Trusted", dbus.Boolean(True))
+                log(f"trusted: {self._name(path)}")
+            except dbus.DBusException as e:
+                log(f"could not trust {path}: {e}")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="", out_signature="")
+    def Release(self):
+        log("released by bluetoothd")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="s")
+    def RequestPinCode(self, device):
+        log(f"rejected PIN request from {self._name(device)} (typing a PIN is not supported)")
+        raise Rejected("PIN entry not supported")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="u")
+    def RequestPasskey(self, device):
+        log(f"rejected passkey request from {self._name(device)} (typing a passkey is not supported)")
+        raise Rejected("Passkey entry not supported")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="os", out_signature="")
+    def DisplayPinCode(self, device, pincode):
+        self.prompts.notice(f"Pairing with {self._name(device)}", f"Type {pincode} on it, then Enter.")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="ouq", out_signature="")
+    def DisplayPasskey(self, device, passkey, entered):
+        if entered == 0:
+            self.prompts.notice(f"Pairing with {self._name(device)}", f"Type {passkey:06d} on it, then Enter.")
+
+    @dbus.service.method(AGENT_IFACE, in_signature="ou", out_signature="", async_callbacks=("ok", "err"))
+    def RequestConfirmation(self, device, passkey, ok, err):
+        self._ask(device, "Pair with {name}?",
+                  f"Pair only if {{name}} shows {passkey:06d}.", ok, err, trust=True)
+
+    @dbus.service.method(AGENT_IFACE, in_signature="o", out_signature="", async_callbacks=("ok", "err"))
+    def RequestAuthorization(self, device, ok, err):
+        self._ask(device, "Pair with {name}?",
+                  "Accept only if you are pairing it right now.", ok, err, trust=True)
+
+    @dbus.service.method(AGENT_IFACE, in_signature="os", out_signature="", async_callbacks=("ok", "err"))
+    def AuthorizeService(self, device, uuid, ok, err):
+        if self._prop(device, "Paired", False):  # you accepted this device when it paired
+            ok()
+            return
+        self._ask(device, "Let {name} connect?",
+                  "It is not paired with this laptop.", ok, err, trust=False)
+
+    @dbus.service.method(AGENT_IFACE, in_signature="", out_signature="")
+    def Cancel(self):
+        if self.open is not None:
+            log("request cancelled by bluetoothd")
+            self.prompts.dismiss(self.open)
+
+
+def main():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    lock = open(os.path.join(runtime, "bt-pair-agent.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("already running")
+        return 0
+
+    DBusGMainLoop(set_as_default=True)
+    system = dbus.SystemBus()
+    Agent(system, Prompts(dbus.SessionBus()))
+
+    def bluez_owner(owner):
+        if not owner:
+            log("bluetoothd is not running; waiting for it")
+            return
+        mgr = dbus.Interface(system.get_object(BLUEZ, "/org/bluez"), "org.bluez.AgentManager1")
+        try:
+            mgr.RegisterAgent(AGENT_PATH, CAPABILITY)
+        except dbus.DBusException as e:
+            if e.get_dbus_name() != "org.bluez.Error.AlreadyExists":
+                log(f"RegisterAgent failed: {e}")
+                return
+        try:
+            mgr.RequestDefaultAgent(AGENT_PATH)
+            log("registered as the default pairing agent")
+        except dbus.DBusException as e:
+            log(f"RequestDefaultAgent failed: {e}")
+
+    system.watch_name_owner(BLUEZ, bluez_owner)
+    GLib.MainLoop().run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

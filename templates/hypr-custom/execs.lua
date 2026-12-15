@@ -26,6 +26,11 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("test -x /opt/1Password/1password && /opt/1Password/1password --silent")
 end)
 
+-- Bluetooth pairing agent: asks Pair/Reject in a notification (bin/bt-pair-agent, installed by phase 87). Without one, BlueZ refuses Xbox controllers' pairing.
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("test -x $HOME/.local/bin/bt-pair-agent && systemd-cat -t bt-pair-agent $HOME/.local/bin/bt-pair-agent")
+end)
+
 -- Odyssey through the USB-C dock: retrain a degraded DisplayPort link, else ask for a re-plug (custom/scripts/dock-link-check.sh)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")

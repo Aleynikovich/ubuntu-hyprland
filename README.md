@@ -13,6 +13,7 @@ Tested on: DMI product `83FD`, kernel `7.0.0-38-generic`, NVIDIA driver 595 (ope
 |---|---|---|---|---|---|
 | Battery life and heat | RTX 4070 drew the desktop and never slept (~10 W idle) | BIOS Hybrid mode: iGPU draws the desktop, NVIDIA sleeps until an app is offloaded to it | 91, 95, 99 | 🟢 Boots and sleeps; suspend and external monitor still to test | [Hybrid graphics](docs/hybrid-graphics.md) |
 | Bluetooth headphones stutter and pop | Wi-Fi scanned every 15 s; PipeWire lost realtime priority after suspend; Wi-Fi power save; old firmware | geoclue Wi-Fi off, `pipewire` group, power save off, newer firmware | 97 | 🟢 Much better. Pops remain under heavy Wi-Fi downloads | [Bluetooth audio](docs/bluetooth-audio.md) |
+| Xbox controller blinks, no input | Bond incomplete: BlueZ sends no identity key with LE privacy off; no pairing agent in the Hyprland session | `Privacy = device` and LE timings in BlueZ, a Pair/Reject notification agent | 87 | 🟢 Fixed (agent not yet tested end to end) | [Xbox controller](docs/bluetooth-gamepad.md) |
 | Black panel or hang after suspend | S3 "deep" sleep, NVIDIA's systemd sleep services | s2idle, NVIDIA kernel suspend notifiers | 90, 91 | 🟢 Fixed | [Sleep and hibernate](docs/sleep-hibernate.md) |
 | Hibernate didn't work | No resume setup, swap too small | 32 GB `/swap.img`, `resume=` on the kernel command line | 90, 91 | 🟢 Works (wake with the power button) | [Sleep and hibernate](docs/sleep-hibernate.md) |
 | 640x480 or black panel after resume | Panel EDID re-read | EDID pinned with `drm.edid_firmware` | 93 | 🟢 Fixed (secondary fix) | [Sleep and hibernate](docs/sleep-hibernate.md) |
@@ -28,6 +29,7 @@ Tested on: DMI product `83FD`, kernel `7.0.0-38-generic`, NVIDIA driver 595 (ope
 git clone <this repo> ~/src/ubuntu-hyprland && cd ~/src/ubuntu-hyprland
 ./setup.sh 00      # read-only: does this machine match the tested hardware?
 ./setup.sh 97      # Bluetooth audio
+./setup.sh 87      # optional: Xbox controller over Bluetooth (then pair it again)
 ./setup.sh 90 91   # sleep + hibernate (91 needs Limine), then reboot
 ./setup.sh 93      # optional: pin the panel EDID
 ./setup.sh 95      # optional: GPU/CPU clocks (mode-aware: Hybrid or dGPU-only)
@@ -60,7 +62,7 @@ Hyprland 0.56 with [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland)
 ./setup.sh          # 00 15 20 30 40 48 50 60: backup, deps, build (30-60 min), runtime, kitty, dots, login entry
 ```
 
-Optional phases: `10` remove snaps, `45` EasyEffects/ddcutil, `70` VS Code, `80` remove Plasma/GNOME (destructive), `55` desk apps (Slack/Linear/... jump keys), `96` brightness keys. Everything about it is in [Hyprland desktop](docs/hyprland-desktop.md): install, isolation, Ubuntu workarounds, monitors, linked workspaces, desk apps, known issues.
+Optional phases: `10` remove snaps, `45` EasyEffects/ddcutil, `70` VS Code, `80` remove Plasma/GNOME (destructive), `55` desk apps (Slack/Linear/... jump keys), `96` brightness keys, `87` Xbox controller over Bluetooth ([details](docs/bluetooth-gamepad.md)). Everything about it is in [Hyprland desktop](docs/hyprland-desktop.md): install, isolation, Ubuntu workarounds, monitors, linked workspaces, desk apps, known issues.
 
 ### Music-reactive bar
 
@@ -79,6 +81,7 @@ Optional phases: `10` remove snaps, `45` EasyEffects/ddcutil, `70` VS Code, `80`
 |---|---|
 | [Hybrid graphics](docs/hybrid-graphics.md) | Status, what changed, offloading apps to NVIDIA, trade-offs |
 | [Bluetooth audio](docs/bluetooth-audio.md) | Causes, fixes, before/after measurements, remaining pops |
+| [Xbox controller](docs/bluetooth-gamepad.md) | Blinking controller with no input: LE privacy, pairing agent, how to pair |
 | [Sleep and hibernate](docs/sleep-hibernate.md) | s2idle, NVIDIA suspend, swap and resume, Limine |
 | [Responsiveness](docs/responsiveness.md) | GPU/CPU clock floors and `maintenance/power-report.sh` |
 | [Lid close](docs/lid-close.md) | Hibernate on battery, blank on AC |
