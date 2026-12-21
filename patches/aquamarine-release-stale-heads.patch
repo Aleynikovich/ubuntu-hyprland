@@ -1,0 +1,145 @@
+--- a/include/aquamarine/backend/DRM.hpp
++++ b/include/aquamarine/backend/DRM.hpp
+@@ -510,6 +510,7 @@
+         void     restoreAfterVT();
+         void     recheckOutputs();
+         void     recheckCRTCs();
++        void     releaseStaleHeads();
+         void     markRedundantTiles();
+         void     buildGlFormats(const std::vector<SGLFormat>& fmts);
+         bool     initCommitThread();
+--- a/src/backend/drm/DRM.cpp
++++ b/src/backend/drm/DRM.cpp
+@@ -966,12 +966,102 @@
+     glFormats = result;
+ }
+ 
++// Heads (CRTCs) the kernel still has attached to a connector that is disconnected, read from the kernel rather than from our
++// own bookkeeping. When one monitor leaves a dock that drives two over MST, both MST connectors go away and the remaining
++// monitor comes back on another connector. NVIDIA can refuse the per-connector switch-off while it re-arranges the dock's link
++// ("Failed to disable KMS output DP-2 before disconnect"); the kernel then keeps both heads scanning out to the dead connectors,
++// and handing such a head to another output makes every modeset on it fail with EINVAL.
++static std::vector<std::pair<SP<SDRMConnector>, SP<SDRMCRTC>>> staleHeads(int fd, const std::vector<SP<SDRMConnector>>& connectors,
++                                                                          const std::vector<SP<SDRMCRTC>>& crtcs) {
++    std::vector<std::pair<SP<SDRMConnector>, SP<SDRMCRTC>>> result;
++    for (const auto& c : connectors) {
++        if (!c || c->status != DRM_MODE_DISCONNECTED || !c->props.values.crtc_id)
++            continue;
++
++        uint64_t crtcID = 0;
++        if (!getDRMProp(fd, c->id, c->props.values.crtc_id, &crtcID) || !crtcID)
++            continue;
++
++        const auto it = std::ranges::find_if(crtcs, [crtcID](const auto& e) { return e->id == crtcID; });
++        if (it != crtcs.end())
++            result.emplace_back(c, *it);
++    }
++    return result;
++}
++
++static bool isStaleHead(const std::vector<std::pair<SP<SDRMConnector>, SP<SDRMCRTC>>>& stale, const SP<SDRMCRTC>& crtc) {
++    return std::ranges::any_of(stale, [&crtc](const auto& e) { return e.second == crtc; });
++}
++
++// Switch off, in one commit, every head the kernel still has attached to a disconnected connector (see staleHeads()). One
++// commit, so the driver never has to accept a switch-off while another dead head is still active; and on every hotplug, so a
++// switch-off it refused while the dock re-arranged its link is retried once the link has settled (the remaining monitor
++// reconnecting is the next hotplug). Outputs released here skip their own switch-off in SDRMConnector::disconnect().
++void Aquamarine::CDRMBackend::releaseStaleHeads() {
++    if (!atomic || !sessionActive())
++        return;
++
++    const auto STALE = staleHeads(gpu->fd, connectors, crtcs);
++    if (STALE.empty())
++        return;
++
++    std::string           names;
++    std::vector<uint64_t> paused;
++    bool                  pauseFailed = false;
++    for (const auto& [conn, crtc] : STALE) {
++        names += std::format("{}{} (crtc {})", names.empty() ? "" : ", ", conn->szName, crtc->id);
++        if (conn->output)
++            cancelAsyncOutput(conn->output.get());
++        conn->invalidateFrame();
++        if (pauseCommitQueue(crtc->id))
++            paused.emplace_back(crtc->id);
++        else
++            pauseFailed = true;
++    }
++    CScopeGuard resume([this, &paused] {
++        for (const auto id : paused)
++            resumeCommitQueue(id);
++    });
++
++    if (pauseFailed) {
++        backend->log(AQ_LOG_ERROR, std::format("drm: Failed to pause commit queues to release heads of disconnected {}", names));
++        return;
++    }
++
++    CDRMAtomicRequest request(self);
++    for (const auto& [conn, crtc] : STALE) {
++        request.add(conn->id, conn->props.values.crtc_id, 0);
++        request.add(crtc->id, crtc->props.values.mode_id, 0);
++        request.add(crtc->id, crtc->props.values.active, 0);
++        if (crtc->primary)
++            request.planeProps(crtc->primary, nullptr, 0, {});
++        if (crtc->cursor)
++            request.planeProps(crtc->cursor, nullptr, 0, {});
++    }
++
++    if (!request.commit(DRM_MODE_ATOMIC_ALLOW_MODESET)) {
++        backend->log(AQ_LOG_ERROR, std::format("drm: Failed to release heads of disconnected {}; they stay reserved until the next hotplug retries", names));
++        return;
++    }
++
++    for (const auto& [conn, crtc] : STALE) {
++        crtc->atomic.ctmStateKnown = false;
++        if (conn->output)
++            conn->output->enabledState = false;
++    }
++
++    backend->log(AQ_LOG_DEBUG, std::format("drm: Released heads of disconnected {}", names));
++}
++
+ void Aquamarine::CDRMBackend::recheckCRTCs() {
+     if (connectors.empty() || crtcs.empty())
+         return;
+ 
+     backend->log(AQ_LOG_DEBUG, "drm: Rechecking CRTCs");
+ 
++    // a head still bound to a dead connector is not free: giving it to another output only gets that output's commits refused
++    const auto STALE = atomic ? staleHeads(gpu->fd, connectors, crtcs) : std::vector<std::pair<SP<SDRMConnector>, SP<SDRMCRTC>>>{};
++
+     std::vector<SP<SDRMConnector>> recheck, changed;
+     for (auto const& c : connectors) {
+         if (c->tilingRedundant) {
+@@ -1009,6 +1099,11 @@
+             break;
+         }
+ 
++        if (!taken && isStaleHead(STALE, crtc)) {
++            backend->log(AQ_LOG_DEBUG, std::format("drm: slot {} crtc {} is still bound to a disconnected connector in the kernel, skipping", i, crtc->id));
++            taken = true;
++        }
++
+         if (taken)
+             continue;
+ 
+@@ -1050,7 +1145,7 @@
+ 
+     // Pass 2: assign remaining CRTCs to disabled connectors as backup slots
+     for (size_t i = 0; i < crtcs.size(); ++i) {
+-        bool taken = false;
++        bool taken = isStaleHead(STALE, crtcs.at(i));
+         for (auto const& c : connectors) {
+             if (c->crtc == crtcs.at(i)) {
+                 taken = true;
+@@ -1209,6 +1304,8 @@
+     scanConnectors();
+     markRedundantTiles();
+ 
++    releaseStaleHeads();
++
+     // disconnect now to possibly free up crtcs
+     for (const auto& conn : connectors) {
+         if (conn->status != DRM_MODE_CONNECTED && conn->output) {
