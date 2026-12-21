@@ -55,16 +55,18 @@ hl.monitor({
     mode = "3200x2000@165",
     position = "0x0",
     vrr = 0,   -- VRR on the LCD panel flickers (host and Looking Glass), keep it off
-    scale = 1.33,
+    scale = 1.6,   -- 2000x1250 logical. Was 1.33, with most sites zoomed 120-150% in Firefox to compensate; the zoom then also blew pages up on the externals (2026-12-21)
 })
 
--- BenQ ZOWIE XL (24.5", 1920x1080 up to 240 Hz; its EDID prefers 60). By serial: another ZOWIE XL model has other modes. 2400 = the panel's
--- logical width (3200 px at scale 1.33). 240 Hz also fits next to a 3840x1080@120 Odyssey on the shared dock link (tested 2026-12-21).
+-- BenQ ZOWIE XL (24.5", 1920x1080 up to 240 Hz; its EDID prefers 60). By serial: another ZOWIE XL model has other modes. 2000 = the panel's
+-- logical width (3200 px at scale 1.6). 240 Hz also fits next to a 3840x1080@120 Odyssey on the shared dock link (tested 2026-12-21).
+-- Scale 0.8 (2400x1350 logical): at 1 everything looked twice the laptop's size. Apps with fractional scaling (Firefox, kitty, the shell)
+-- stay sharp; X11 apps are not scaled (force_zero_scaling) and use the laptop's Xft.dpi, so they look large here. desk-layout.sh uses the same scale.
 hl.monitor({
     output = "desc:BNQ ZOWIE XL LCD EBXCN01008SL0",
     mode = "1920x1080@240",
-    position = "2400x0",
-    scale = 1,
+    position = "2000x0",
+    scale = 0.8,
 })
 
 -- Any other monitor (office, projector; HDMI or USB-C): its own preferred mode, automatic scale, above the laptop like the desk at home.
@@ -84,9 +86,9 @@ for i = 1, 10 do
 end
 
 -- XWayland apps stay unscaled by the compositor (force_zero_scaling = true in the dots, keeps them crisp), so scale them
--- through Xft.dpi instead: 96 * 1.33 = 128. GTK and Qt X11 apps read it for fonts/UI; set again whenever XWayland (re)starts.
+-- through Xft.dpi instead: 96 * 1.6 = 154. GTK and Qt X11 apps read it for fonts/UI; set again whenever XWayland (re)starts.
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'echo \"Xft.dpi: 128\" | xrdb -merge'")
+    hl.exec_cmd("sh -c 'echo \"Xft.dpi: 154\" | xrdb -merge'")
 end)
 
 -- The pointer stays where it is: no jump to the focused window's centre on a workspace switch, a jump key or a new window

@@ -10,11 +10,14 @@ set -u
 PANEL="California Institute of Technology 0x1626 0x00006002"
 ZOWIE="BNQ ZOWIE XL LCD EBXCN01008SL0"
 ODYSSEY="Samsung Electric Company Odyssey G93SC"
+ZOWIE_SCALE=0.8     # 2400x1350 logical: at 1 a 24.5" 1080p panel looked twice the laptop's size (2026-12-21). Same as in general.lua.
+ODYSSEY_SCALE=1
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/desk-layout.lock"
 flock 9
 
-cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$ODYSSEY" '
+cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$ODYSSEY" \
+  --argjson zs "$ZOWIE_SCALE" --argjson os "$ODYSSEY_SCALE" '
   def find($d): map(select(.description | startswith($d))) | .[0];
   # Highest advertised refresh at resolution $res, or null. availableModes entries look like "1920x1080@239.96Hz".
   def best($res): [.availableModes[] | select(startswith($res + "@")) | ltrimstr($res + "@") | rtrimstr("Hz") | tonumber] | max;
@@ -23,21 +26,24 @@ cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$O
   # 5120x1440 (seen 2026-12-21).
   def preferred: .availableModes[0] | rtrimstr("Hz") | capture("^(?<w>[0-9]+)x(?<h>[0-9]+)@(?<rr>[0-9.]+)$")
     | {w: (.w | tonumber), h: (.h | tonumber), rr: (.rr | tonumber), mode: "\(.w)x\(.h)@\(.rr)"};
+  # $t: target mode in pixels (w, h, rr, mode), scale s, position x/y in logical pixels.
   def rule($desc; $t; $m):
-    select($t.x != $m.x or $t.y != $m.y or ($t.rr != null
+    select($t.x != $m.x or $t.y != $m.y or (($t.s - $m.scale) | fabs) > 0.01 or ($t.rr != null
            and ($t.w != $m.width or $t.h != $m.height or (($t.rr - $m.refreshRate) | fabs) > 0.5)))
-    | "hl.monitor({ output = \"desc:\($desc)\", mode = \"\($t.mode)\", position = \"\($t.x)x\($t.y)\", scale = 1 })";
+    | "hl.monitor({ output = \"desc:\($desc)\", mode = \"\($t.mode)\", position = \"\($t.x)x\($t.y)\", scale = \($t.s) })";
   find($p) as $P | find($z) as $Z | find($o) as $O
   | select($P != null)
   | ($P | (if (.transform % 2) == 1 then .height else .width end) / .scale | round) as $pw
   | (if $Z == null then null else
        ($Z | best("1920x1080")) as $rr
        | (if $rr == null then ($Z | preferred) else {w: 1920, h: 1080, rr: $rr, mode: "1920x1080@\($rr)"} end)
-       | . + {x: ($P.x + $pw), y: $P.y} end) as $zt
+       | . + {s: $zs, x: ($P.x + $pw), y: $P.y} end) as $zt
   | (if $O == null then null else
        ($O | best("5120x1440")) as $rr
        | (if $rr == null then ($O | preferred) else {w: 5120, h: 1440, rr: $rr, mode: "5120x1440@\($rr)"} end)
-       | . + {x: ((if $zt != null then $zt.x + ($zt.w / 2) else $P.x + ($pw / 2) end) - (.w / 2) | floor), y: ($P.y - .h)} end) as $ot
+       | . + {s: $os}
+       | . + {x: ((if $zt != null then $zt.x + ($zt.w / $zt.s / 2) else $P.x + ($pw / 2) end) - (.w / .s / 2) | floor),
+              y: ($P.y - (.h / .s | round))} end) as $ot
   | [ (if $zt != null then rule($z; $zt; $Z) else empty end),
       (if $ot != null then rule($o; $ot; $O) else empty end) ]
   | join("; ")')
