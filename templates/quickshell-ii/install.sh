@@ -143,6 +143,19 @@ if "desk-app.sh" not in s:
     s = s.replace(anchor, anchor + block, 1)
     open(p, "w").write(s); print("AppSearch.qml patched")
 PY
+# One-line media titles: an X/Twitter video's title is the whole post, line breaks included, and the bar's media widget drew every
+# line (elide only works on one line), so the text spilled above and below the bar (2026-12-21). cleanMusicTitle feeds the bar,
+# the vertical bar, the media controls and the waffle panels: collapse all whitespace to single spaces there. Original saved as *.orig.
+python3 - "$QS/modules/common/functions/StringUtils.qml" <<'PY'
+import sys, os
+p = sys.argv[1]; s = open(p).read()
+if "one line: posts" not in s:
+    anchor = "    function cleanMusicTitle(title) {\n        if (!title)\n            return \"\";\n"
+    assert s.count(anchor) == 1, "StringUtils.qml: cleanMusicTitle anchor not found (the shell was updated?)"
+    if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
+    line = "        title = title.replace(/\\s+/g, \" \"); // one line: posts used as titles (X) carry line breaks\n"
+    open(p, "w").write(s.replace(anchor, anchor + line, 1)); print("StringUtils.qml patched: media titles on one line")
+PY
 # SUPER tap vs hold: releasing SUPER opened the overview even after holding it to read the workspace numbers. Only a tap shorter than
 # the numbers' delay (bar.autoHide.showWhenPressingSuper.delay, at least 250 ms as in bar/Workspaces.qml) opens it now. Patched from
 # the *.orig (saved once), so a changed patch replaces the old one.
