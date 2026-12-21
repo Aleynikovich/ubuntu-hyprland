@@ -31,16 +31,21 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("test -x $HOME/.local/bin/bt-pair-agent && systemd-cat -t bt-pair-agent $HOME/.local/bin/bt-pair-agent")
 end)
 
--- Odyssey through the USB-C dock: retrain a degraded DisplayPort link, else ask for a re-plug (custom/scripts/dock-link-check.sh)
+-- Home desk monitors: retrain a degraded Odyssey dock link (custom/scripts/dock-link-check.sh), then pick modes and place the monitors
+-- (custom/scripts/desk-layout.sh, which dock-link-check.sh runs last)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
 end)
 hl.on("monitor.added", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
 end)
--- A reload re-applies the config's 120 Hz; the script switches back to 240 where the link offers it
+-- A reload re-applies the config's rules (the Odyssey auto-center-up); desk-layout.sh places the monitors again
 hl.on("config.reloaded", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/dock-link-check.sh")
+end)
+-- Unplug (or the Odyssey in DPMS standby): re-centre what is left
+hl.on("monitor.removed", function ()
+    hl.exec_cmd("$HOME/.config/hypr/custom/scripts/desk-layout.sh")
 end)
 
 -- Wallpaper Engine does not follow new outputs (e.g. Odyssey DP-1 on the dock -> HDMI-A-1): restart WE Manager when one appears (custom/scripts/wallpaper-follow-outputs.sh)

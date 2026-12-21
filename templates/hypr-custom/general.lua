@@ -21,14 +21,32 @@ hl.config({ misc = { session_lock_xray = false } })
 -- Optional: slowly spinning gradient on the focused border (keeps the GPU redrawing, so it costs battery). Uncomment to try.
 -- hl.animation({ leaf = "borderangle", enabled = true, speed = 60, bezier = "linear", style = "loop" })
 
--- Home desk: Samsung Odyssey G93SC (49" OLED, 5120x1440; 240 Hz over HDMI, 120 Hz through the USB-C dock), directly above the laptop panel, centred on it.
--- auto-center-up instead of fixed coordinates: when the dock's link comes up degraded (3840x1080 only, see custom/scripts/dock-link-check.sh),
--- a fixed -1280x-1440 left a 360 px gap above the panel that the pointer could not cross. Explicit mode, not highres: that would pick 3840x2160.
+-- Home desk (2026-12-21): laptop panel on the left at 0x0, BenQ ZOWIE XL to its right (tops level), Samsung Odyssey G93SC (49" OLED, 5120x1440;
+-- 240 Hz over HDMI, 120 Hz alone on the USB-C dock, at most 3840x1080 when it shares the dock with the ZOWIE) above both, centred on the ZOWIE.
+-- These rules are the first placement; custom/scripts/desk-layout.sh (run after every hotplug and reload) re-places from the real sizes,
+-- which depend on the link, and centres the Odyssey on the panel when the ZOWIE is absent. auto-center-up, not fixed coordinates, for the
+-- Odyssey: a fixed -1280x-1440 once left a 360 px gap above a degraded 3840x1080 Odyssey that the pointer could not cross.
+-- Explicit mode, not highres: that would pick 3840x2160.
 -- The laptop panel is pinned to 0x0 too, otherwise "auto" places it to the right of whatever was connected first.
 -- Matched by description, not port (HDMI-A-1 can change). Scale 1: at 5120x1440 that is the native size. VRR stays off (flicker on OLED).
+-- Mode: the best 5120x1440 the link offers, else the preferred mode. Never an unoffered one: through the USB-C dock a 240 request is applied
+-- as an unadvertised mode and the screen stays black (2026-12-01), and when the Odyssey shares the dock with the ZOWIE a reload that asked
+-- for 5120x1440 got the commit refused and a dark Odyssey until desk-layout.sh stepped in (2026-12-21). Not connected yet (login): 120.
+local function odyssey_mode()
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.description:find("Samsung Electric Company Odyssey G93SC", 1, true) == 1 then
+            local best
+            for _, md in ipairs(m.available_modes) do
+                if md.width == 5120 and md.height == 1440 and (not best or md.refresh_rate > best) then best = md.refresh_rate end
+            end
+            return best and string.format("5120x1440@%.2f", best) or "preferred"
+        end
+    end
+    return "5120x1440@120"
+end
 hl.monitor({
     output = "desc:Samsung Electric Company Odyssey G93SC",
-    mode = "5120x1440@120",   -- 120, not 240: through the USB-C dock a 240 request is applied as an unadvertised mode and the screen stays black (2026-12-01). On HDMI 2.1 alone 240 works.
+    mode = odyssey_mode(),
     position = "auto-center-up",
     scale = 1,
 })
@@ -38,6 +56,15 @@ hl.monitor({
     position = "0x0",
     vrr = 0,   -- VRR on the LCD panel flickers (host and Looking Glass), keep it off
     scale = 1.33,
+})
+
+-- BenQ ZOWIE XL (24.5", 1920x1080 up to 240 Hz; its EDID prefers 60). By serial: another ZOWIE XL model has other modes. 2400 = the panel's
+-- logical width (3200 px at scale 1.33). 240 Hz also fits next to a 3840x1080@120 Odyssey on the shared dock link (tested 2026-12-21).
+hl.monitor({
+    output = "desc:BNQ ZOWIE XL LCD EBXCN01008SL0",
+    mode = "1920x1080@240",
+    position = "2400x0",
+    scale = 1,
 })
 
 -- Any other monitor (office, projector; HDMI or USB-C): its own preferred mode, automatic scale, above the laptop like the desk at home.

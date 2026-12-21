@@ -41,6 +41,8 @@ for t in "$REPO"/templates/hypr-custom/*; do
 done
 # Odyssey through the USB-C dock: retrain a degraded DisplayPort link at login/hotplug (hooked from custom/execs.lua; docs/hyprland-desktop.md)
 install -Dm755 "$REPO/templates/scripts/dock-link-check.sh" ~/.config/hypr/custom/scripts/dock-link-check.sh
+# Home desk placement (laptop, ZOWIE to its right, Odyssey above centred on the ZOWIE) from the real monitor sizes; run by dock-link-check.sh
+install -Dm755 "$REPO/templates/scripts/desk-layout.sh" ~/.config/hypr/custom/scripts/desk-layout.sh
 # Wallpaper Engine onto newly connected outputs (restart WE Manager; hooked from custom/execs.lua)
 install -Dm755 "$REPO/templates/scripts/wallpaper-follow-outputs.sh" ~/.config/hypr/custom/scripts/wallpaper-follow-outputs.sh
 
