@@ -44,11 +44,24 @@ local function odyssey_mode()
     end
     return "5120x1440@120"
 end
+-- Scale: a 5120x1440 workspace on any link (desk-layout.sh does the same). 1 at 5120x1440; 0.75 when the link only allows its preferred
+-- 3840x1080 (sharing the dock), where scale 1 made everything even larger than on the ZOWIE (2026-12-21).
+local function odyssey_scale()
+    if odyssey_mode() ~= "preferred" then return 1 end
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.description:find("Samsung Electric Company Odyssey G93SC", 1, true) == 1 then
+            for _, md in ipairs(m.available_modes) do
+                if md.preferred and md.width < 5120 and md.width / 5120 >= 0.75 then return md.width / 5120 end
+            end
+        end
+    end
+    return 1
+end
 hl.monitor({
     output = "desc:Samsung Electric Company Odyssey G93SC",
     mode = odyssey_mode(),
     position = "auto-center-up",
-    scale = 1,
+    scale = odyssey_scale(),
 })
 hl.monitor({
     output = "desc:California Institute of Technology 0x1626 0x00006002",   -- by description: the connector is eDP-1 in dGPU-only mode but eDP-2 in Hybrid, and a name that doesn't match falls through to the auto-scale rule

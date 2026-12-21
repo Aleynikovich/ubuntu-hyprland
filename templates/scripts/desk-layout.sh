@@ -11,13 +11,15 @@ PANEL="California Institute of Technology 0x1626 0x00006002"
 ZOWIE="BNQ ZOWIE XL LCD EBXCN01008SL0"
 ODYSSEY="Samsung Electric Company Odyssey G93SC"
 ZOWIE_SCALE=0.8     # 2400x1350 logical: at 1 a 24.5" 1080p panel looked twice the laptop's size (2026-12-21). Same as in general.lua.
-ODYSSEY_SCALE=1
+# The Odyssey keeps a 5120x1440 workspace on any link: scale 1 at its native 5120x1440, 0.75 at the 3840x1080 it gets when it shares the
+# dock (at 1 that was even larger than the ZOWIE at 1, 2026-12-21). Same rule as odyssey_scale() in general.lua.
+ODYSSEY_WIDTH=5120
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/desk-layout.lock"
 flock 9
 
 cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$ODYSSEY" \
-  --argjson zs "$ZOWIE_SCALE" --argjson os "$ODYSSEY_SCALE" '
+  --argjson zs "$ZOWIE_SCALE" --argjson ow "$ODYSSEY_WIDTH" '
   def find($d): map(select(.description | startswith($d))) | .[0];
   # Highest advertised refresh at resolution $res, or null. availableModes entries look like "1920x1080@239.96Hz".
   def best($res): [.availableModes[] | select(startswith($res + "@")) | ltrimstr($res + "@") | rtrimstr("Hz") | tonumber] | max;
@@ -41,7 +43,7 @@ cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$O
   | (if $O == null then null else
        ($O | best("5120x1440")) as $rr
        | (if $rr == null then ($O | preferred) else {w: 5120, h: 1440, rr: $rr, mode: "5120x1440@\($rr)"} end)
-       | . + {s: $os}
+       | . + {s: ((.w / $ow) as $r | if $r >= 0.75 and $r < 1 then $r else 1 end)}
        | . + {x: ((if $zt != null then $zt.x + ($zt.w / $zt.s / 2) else $P.x + ($pw / 2) end) - (.w / .s / 2) | floor),
               y: ($P.y - (.h / .s | round))} end) as $ot
   | [ (if $zt != null then rule($z; $zt; $Z) else empty end),
