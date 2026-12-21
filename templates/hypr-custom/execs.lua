@@ -47,6 +47,11 @@ end)
 hl.on("monitor.removed", function ()
     hl.exec_cmd("$HOME/.config/hypr/custom/scripts/desk-layout.sh")
 end)
+-- Monitor audio: play on the Odyssey, not the speakerless ZOWIE, and name the output after the monitor (custom/scripts/monitor-audio.sh;
+-- it follows PipeWire card events, since monitor audio also comes and goes with DPMS)
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("$HOME/.config/hypr/custom/scripts/monitor-audio.sh --watch")
+end)
 
 -- Wallpaper Engine does not follow new outputs (e.g. Odyssey DP-1 on the dock -> HDMI-A-1): restart WE Manager when one appears (custom/scripts/wallpaper-follow-outputs.sh)
 hl.on("monitor.added", function ()

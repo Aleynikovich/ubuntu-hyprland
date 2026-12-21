@@ -43,6 +43,9 @@ done
 install -Dm755 "$REPO/templates/scripts/dock-link-check.sh" ~/.config/hypr/custom/scripts/dock-link-check.sh
 # Home desk placement (laptop, ZOWIE to its right, Odyssey above centred on the ZOWIE) from the real monitor sizes; run by dock-link-check.sh
 install -Dm755 "$REPO/templates/scripts/desk-layout.sh" ~/.config/hypr/custom/scripts/desk-layout.sh
+# Monitor audio: the Odyssey, not the speakerless ZOWIE, named after the monitor; readable names for the laptop and USB audio devices
+install -Dm755 "$REPO/templates/scripts/monitor-audio.sh" ~/.config/hypr/custom/scripts/monitor-audio.sh
+install -Dm644 "$REPO/templates/wireplumber/51-device-names.lua" ~/.config/wireplumber/main.lua.d/51-device-names.lua
 # Wallpaper Engine onto newly connected outputs (restart WE Manager; hooked from custom/execs.lua)
 install -Dm755 "$REPO/templates/scripts/wallpaper-follow-outputs.sh" ~/.config/hypr/custom/scripts/wallpaper-follow-outputs.sh
 
