@@ -22,14 +22,14 @@ hl.config({ misc = { session_lock_xray = false } })
 -- hl.animation({ leaf = "borderangle", enabled = true, speed = 60, bezier = "linear", style = "loop" })
 
 -- Home desk (2026-12-21): laptop panel on the left at 0x0, BenQ ZOWIE XL to its right (tops level), Samsung Odyssey G93SC (49" OLED, 5120x1440;
--- 240 Hz over HDMI, 120 Hz alone on the USB-C dock, at most 3840x1080 when it shares the dock with the ZOWIE) above both, centred on the ZOWIE.
+-- up to 240 Hz over HDMI but capped at 120, 120 Hz alone on the USB-C dock, at most 3840x1080 when it shares the dock with the ZOWIE) above both, centred on the ZOWIE.
 -- These rules are the first placement; custom/scripts/desk-layout.sh (run after every hotplug and reload) re-places from the real sizes,
 -- which depend on the link, and centres the Odyssey on the panel when the ZOWIE is absent. auto-center-up, not fixed coordinates, for the
 -- Odyssey: a fixed -1280x-1440 once left a 360 px gap above a degraded 3840x1080 Odyssey that the pointer could not cross.
 -- Explicit mode, not highres: that would pick 3840x2160.
 -- The laptop panel is pinned to 0x0 too, otherwise "auto" places it to the right of whatever was connected first.
 -- Matched by description, not port (HDMI-A-1 can change). Scale 1: at 5120x1440 that is the native size. VRR stays off (flicker on OLED).
--- Mode: the best 5120x1440 the link offers, else the preferred mode. Never an unoffered one: through the USB-C dock a 240 request is applied
+-- Mode: the best 5120x1440 the link offers up to 120 Hz (enough, Aley 2026-12-21; desk-layout.sh ODYSSEY_MAX_HZ), else the preferred mode. Never an unoffered one: through the USB-C dock a 240 request is applied
 -- as an unadvertised mode and the screen stays black (2026-12-01), and when the Odyssey shares the dock with the ZOWIE a reload that asked
 -- for 5120x1440 got the commit refused and a dark Odyssey until desk-layout.sh stepped in (2026-12-21). Not connected yet (login): 120.
 local function odyssey_mode()
@@ -37,7 +37,7 @@ local function odyssey_mode()
         if m.description:find("Samsung Electric Company Odyssey G93SC", 1, true) == 1 then
             local best
             for _, md in ipairs(m.available_modes) do
-                if md.width == 5120 and md.height == 1440 and (not best or md.refresh_rate > best) then best = md.refresh_rate end
+                if md.width == 5120 and md.height == 1440 and md.refresh_rate <= 120.5 and (not best or md.refresh_rate > best) then best = md.refresh_rate end
             end
             return best and string.format("5120x1440@%.2f", best) or "preferred"
         end

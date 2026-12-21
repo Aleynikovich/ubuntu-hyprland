@@ -2,7 +2,7 @@
 # Home desk layout (docs/hyprland-desktop.md, "Monitors"): laptop panel at 0x0, the ZOWIE to its right with the tops level, the Odyssey
 # above both, centred on the ZOWIE. Without the ZOWIE the Odyssey is centred on the panel. Positions come from the monitors' real sizes,
 # because the Odyssey's size depends on the link: 5120x1440 on HDMI or alone on the dock, at most 3840x1080 when it shares the dock with
-# the ZOWIE. Modes: each takes the best refresh its link advertises at its native size (the Odyssey 240 on HDMI 2.1, 120 on the dock);
+# the ZOWIE. Modes: each takes the best refresh its link advertises at its native size (the Odyssey up to ODYSSEY_MAX_HZ);
 # where 5120x1440 is not offered at all the Odyssey keeps its preferred mode. Only monitors that are off target get a new rule.
 # Run by dock-link-check.sh (login, monitor.added, config.reloaded) and by custom/execs.lua on monitor.removed.
 # DRY=1 prints the rules instead of applying them. Log: journalctl --user -t desk-layout
@@ -14,15 +14,18 @@ ZOWIE_SCALE=0.8     # 2400x1350 logical: at 1 a 24.5" 1080p panel looked twice t
 # The Odyssey keeps a 5120x1440 workspace on any link: scale 1 at its native 5120x1440, 0.75 at the 3840x1080 it gets when it shares the
 # dock (at 1 that was even larger than the ZOWIE at 1, 2026-12-21). Same rule as odyssey_scale() in general.lua.
 ODYSSEY_WIDTH=5120
+ODYSSEY_MAX_HZ=120   # 120 is enough (Aley, 2026-12-21); HDMI 2.1 would offer 240. Same cap as odyssey_mode() in general.lua.
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/desk-layout.lock"
 flock 9
 
 cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$ODYSSEY" \
-  --argjson zs "$ZOWIE_SCALE" --argjson ow "$ODYSSEY_WIDTH" '
+  --argjson zs "$ZOWIE_SCALE" --argjson ow "$ODYSSEY_WIDTH" --argjson omax "$ODYSSEY_MAX_HZ" '
   def find($d): map(select(.description | startswith($d))) | .[0];
   # Highest advertised refresh at resolution $res, or null. availableModes entries look like "1920x1080@239.96Hz".
-  def best($res): [.availableModes[] | select(startswith($res + "@")) | ltrimstr($res + "@") | rtrimstr("Hz") | tonumber] | max;
+  def best($res; $cap): [.availableModes[] | select(startswith($res + "@")) | ltrimstr($res + "@") | rtrimstr("Hz") | tonumber
+    | select(. <= $cap + 0.5)] | max;
+  def best($res): best($res; 100000);
   # The preferred mode: the first one listed. Not the current size: when a rule asks for a 5120x1440 the link does not offer (the config
   # rule before the Odyssey is connected), the driver refuses the commit ("Invalid argument", screen dark) and hyprctl still reports
   # 5120x1440 (seen 2026-12-21).
@@ -41,7 +44,7 @@ cmds=$(hyprctl monitors -j | jq -r --arg p "$PANEL" --arg z "$ZOWIE" --arg o "$O
        | (if $rr == null then ($Z | preferred) else {w: 1920, h: 1080, rr: $rr, mode: "1920x1080@\($rr)"} end)
        | . + {s: $zs, x: ($P.x + $pw), y: $P.y} end) as $zt
   | (if $O == null then null else
-       ($O | best("5120x1440")) as $rr
+       ($O | best("5120x1440"; $omax)) as $rr
        | (if $rr == null then ($O | preferred) else {w: 5120, h: 1440, rr: $rr, mode: "5120x1440@\($rr)"} end)
        | . + {s: ((.w / $ow) as $r | if $r >= 0.75 and $r < 1 then $r else 1 end)}
        | . + {x: ((if $zt != null then $zt.x + ($zt.w / $zt.s / 2) else $P.x + ($pw / 2) end) - (.w / .s / 2) | floor),

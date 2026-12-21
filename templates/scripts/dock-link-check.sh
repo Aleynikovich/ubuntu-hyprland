@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Odyssey: retrain a degraded DisplayPort link through the USB-C dock, then hand over to desk-layout.sh (modes, 240 Hz on HDMI 2.1, placement).
+# Odyssey: retrain a degraded DisplayPort link through the USB-C dock, then hand over to desk-layout.sh (modes, scale, placement).
 # Why: booting with the dock plugged in sometimes trains the link at a lower rate; the NVIDIA driver then drops every mode that no longer
 #   fits (seen 2026-12-01: only 3840x1080@60 and 2560x1440@120, no 5120x1440). Re-plugging the dock fixes it. This tries the software
 #   equivalent once (output off, config reload turns it back on) and, if 5120x1440 is still missing, asks for a re-plug.
