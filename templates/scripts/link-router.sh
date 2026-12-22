@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Link router: the default http(s) handler. Desk app links (Linear, Notion, Gmail, Notion Calendar) open as that app's window on its desk (desk-app.sh open),
 #   everything else goes to Vivaldi as before.
-# Why: the desk apps are all Vivaldi, so xdg-open sent their links to whichever Vivaldi window was last active, as a tab.
-# Covers links opened outside Vivaldi (xdg-open, the portal: VS Code, terminals, Electron apps). A link clicked inside a Vivaldi window
-#   (e.g. Linear in the Slack app) never reaches it: Vivaldi opens those itself.
+# Why: xdg-open sent desk app links to whichever Vivaldi window was last active, as a tab. The desk apps are now Firefox web apps
+#   (firefoxpwa, see desk-app.sh); everything else still opens in Vivaldi.
+# Covers links opened outside the browsers (xdg-open, the portal: VS Code, terminals, Electron apps). A link clicked inside a desk app
+#   window (e.g. Linear in the Slack app) may never reach it: the browser can open those itself.
 # Slack (<team>.slack.com/archives/...) isn't routed: those URLs need the team id to map onto app.slack.com/client.
 desk=~/.config/hypr/custom/scripts/desk-app.sh
 url="${1:-}"

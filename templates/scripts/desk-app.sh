@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Desk apps: web tools (Slack, Linear, Gmail, ...) as Vivaldi app windows, each with a home workspace and a jump key.
-# Why: as tabs they are all "vivaldi-stable" to Hyprland. `vivaldi --app=URL` windows get their own class (vivaldi-<host>__<path>-<profile>).
-#   No window rule pins them, so a second Slack opened next to the code stays there. All app windows share Vivaldi's PID, so exec rules
+# Desk apps: web tools (Slack, Linear, Gmail, ...) as app windows, each with a home workspace and a jump key.
+# Browser: Firefox web apps (PWAsForFirefox, `firefoxpwa site launch <id>`), class FFPWA-<id>. Fallback: put "vivaldi" in
+#   ~/.config/hypr/custom/desk-browser to go back to `vivaldi --app=URL` windows (class vivaldi-<host>__<path>-<profile>).
+#   The Firefox web apps share one firefoxpwa profile (~/.local/share/firefoxpwa/profiles/0000...), with its own logins, not your Firefox's.
+#   The id is looked up by URL in firefoxpwa's config.json, so reinstalling an app needs no change here. An app that isn't installed there
+#   (or a machine without firefoxpwa) opens in Vivaldi. List them: `firefoxpwa profile list`.
+# Why: as tabs they are all one class to Hyprland; app windows get their own class.
+#   No window rule pins them, so a second Slack opened next to the code stays there. All app windows share the browser's PID, so exec rules
 #   can't place them: a new window is moved once it maps.
 # Usage: desk-app.sh <app>       jump: its window on a visible workspace (any monitor), else the one on its home desk, else the most recent.
 #                                On it already: the next one, or back to the previous window if there is only one. None: open it at home.
@@ -19,8 +24,16 @@ case "$app" in
   notion)   url=https://app.notion.com       home=2 ;;   # www.notion.so before Notion moved; its links leave the window
   *) echo "unknown app: $app" >&2; exit 2 ;;
 esac
+browser=$(cat ~/.config/hypr/custom/desk-browser 2>/dev/null); browser=${browser:-firefox}
+id=$(jq -r --arg u "${url%/}" '[.sites | to_entries[] | select((.value.config.document_url // "" | rtrimstr("/")) == $u) | .key][0] // empty' \
+  ~/.local/share/firefoxpwa/config.json 2>/dev/null)
+[ -n "$id" ] || browser=vivaldi
 host=${url#https://}; host=${host%%/*}
-prefix="vivaldi-$host"__   # the class without path and profile: Slack's URL path changes once it loads, the class doesn't
+if [ "$browser" = vivaldi ]; then
+  prefix="vivaldi-$host"__   # the class without path and profile: Slack's URL path changes once it loads, the class doesn't
+else
+  prefix="FFPWA-$id"
+fi
 if [ "$mode" = open ]; then
   url="${3:?url}"
   # exec_cmd runs it through a shell inside single quotes: encode what could break out of them (valid URLs don't need these raw)
@@ -39,7 +52,11 @@ focus() { hyprctl dispatch "hl.dsp.focus({ window = \"address:$1\" })" >/dev/nul
 open_on() {
   local before new i
   before=$(wins)
-  hyprctl dispatch "hl.dsp.exec_cmd(\"vivaldi '--app=$url'\")" >/dev/null
+  if [ "$browser" = vivaldi ]; then
+    hyprctl dispatch "hl.dsp.exec_cmd(\"vivaldi '--app=$url'\")" >/dev/null
+  else
+    hyprctl dispatch "hl.dsp.exec_cmd(\"firefoxpwa site launch $id '--url=$url'\")" >/dev/null
+  fi
   for ((i = 0; i < 100; i++)); do
     sleep 0.2
     new=$(comm -13 <(tr ' ' '\n' <<<"$before") <(wins | tr ' ' '\n') | head -1)

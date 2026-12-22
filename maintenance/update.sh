@@ -1,4 +1,4 @@
-\#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Careful `apt full-upgrade`: show what the upgrade touches (kernel/boot, NVIDIA, system libs the $PREFIX build links against,
 # PROTECTED_PACKAGES, removals), snapshot versions + /etc, upgrade, then check that the next boot and the session still work.
 # Usage:
@@ -464,11 +464,12 @@ check_sleep_setup(){
   local mp; mp=$(modprobe -c 2>/dev/null || true)
   ksn=$(modprobe_opt "$mp" NVreg_UseKernelSuspendNotifiers); dpm=$(modprobe_opt "$mp" NVreg_DynamicPowerManagement)
   [ "$ksn" = 1 ] || bad "Effective NVreg_UseKernelSuspendNotifiers is '${ksn:-unset}', not 1 (a driver package overrides $conf?)."
-  [ "$dpm" = 0x00 ] || bad "Effective NVreg_DynamicPowerManagement is '${dpm:-unset}', not 0x00."
+  local want=0x00; [ ! -f /etc/modprobe.d/zz-nvidia-hybrid-pm.conf ] || want=0x02   # phase 99 (Hybrid) overrides phase 90's 0x00
+  [ "$dpm" = "$want" ] || bad "Effective NVreg_DynamicPowerManagement is '${dpm:-unset}', not $want."
   if [ -f /etc/systemd/system/gpu-warm.service ]; then
     s=$(systemctl is-enabled gpu-warm.service 2>/dev/null || true); [ "$s" = enabled ] || bad "gpu-warm.service is '$s' (phase 95)."
   fi
-  [ "$FAIL" = 1 ] || ok "(d) nvidia-suspend/resume/hibernate masked; NVreg_UseKernelSuspendNotifiers=1, DynamicPowerManagement=0x00 in effect."
+  [ "$FAIL" = 1 ] || ok "(d) nvidia-suspend/resume/hibernate masked; NVreg_UseKernelSuspendNotifiers=1, DynamicPowerManagement=$want in effect."
   [ "$f0" = 0 ] || FAIL=1
 }
 check_protected(){

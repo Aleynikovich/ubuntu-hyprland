@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Desk apps: Slack, WhatsApp, Gmail, Notion Calendar, Linear, Notion as Vivaldi app windows with a home workspace and a jump key each.
-# Why: as Vivaldi tabs they can't be told apart, so they can't have a fixed place. templates/scripts/desk-app.sh opens each one as an app
+# Desk apps: Slack, WhatsApp, Gmail, Notion Calendar, Linear, Notion as app windows (Firefox web apps, else Vivaldi) with a home workspace and a jump key each.
+# Why: as browser tabs they can't be told apart, so they can't have a fixed place. templates/scripts/desk-app.sh opens each one as an app
 #   window (its own class) on its home workspace and jumps to it from anywhere, on either monitor. Apps and home workspaces are listed in
 #   the script, keys in the keybinds block below.
 # Rollback: remove the desk-app blocks from ~/.config/hypr/custom/keybinds.lua and rules.lua, and ~/.config/hypr/custom/scripts/desk-app.sh
@@ -53,7 +53,7 @@ for d in "slack:Slack:chat;messages;" "whatsapp:WhatsApp:chat;messages;" "gmail:
 [Desktop Entry]
 Type=Application
 Name=$name
-Comment=$name desk app (Vivaldi app window on its home workspace)
+Comment=$name desk app (app window on its home workspace)
 Exec=$HOME/.config/hypr/custom/scripts/desk-app.sh $app
 Icon=desk-$app
 Keywords=$kw

@@ -41,7 +41,7 @@ checkout_ref(){ # kind url ref dir dest: pristine tree at ref; reuses $SRC/<dir>
 # check_patches [component[=ref] ...]: apply each component's patches (as 30-build.sh does) to a clean checkout of
 # the pinned ref, or of the given ref for a proposed bump. No args = every component that has patches.
 # A proposed ref is checked out even without patches, so a typo'd tag/commit fails here and not mid-bump.
-# Prints a pass/fail table; returns 1 if any patch fails, any ref can't be checked out, or a patch matches no component.
+# Prints a pass/fail table; returns 1 if any patch fails, any ref can't be checked out, or a patch matches no component and no phase uses it.
 check_patches(){
   local tmp a c ref p d kind url pin dir rc=0 rows=() errs=() comps=() orphans=() ps=() e
   declare -A want=()
@@ -55,7 +55,12 @@ check_patches(){
     for p in "$REPO"/patches/*.patch; do
       [ -e "$p" ] || continue
       d=$(patch_dir "$p")
-      if [ -z "$d" ]; then orphans+=("$p"); continue; fi
+      if [ -z "$d" ]; then
+        # Not one of 30-build.sh's components: fine if another phase applies it (Looking Glass, phase 94), just not checked here
+        e=$(grep -lF "$(basename "$p")" "$REPO"/phases/*.sh | head -1 || true)
+        if [ -n "$e" ]; then rows+=("-|-|$(basename "$p")|not checked (applied by $(basename "$e"))"); else orphans+=("$p"); fi
+        continue
+      fi
       c=$(src_table | awk -v d="$d" '$5 == d {print $1; exit}')
       [[ " ${comps[*]} " == *" $c "* ]] || comps+=("$c")
     done
@@ -83,6 +88,6 @@ check_patches(){
   { echo "COMPONENT|REF|PATCH|RESULT"; printf '%s\n' "${rows[@]}"; } | column -t -s'|'
   for e in "${errs[@]}"; do echo; warn "$e"; done
   echo
-  if [ $rc -eq 0 ]; then ok "All patches apply."; else warn "Some patches do not apply (see above)."; fi
+  if [ $rc -eq 0 ]; then ok "All checked patches apply."; else warn "Some patches do not apply (see above)."; fi
   return $rc
 }
