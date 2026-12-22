@@ -11,7 +11,7 @@ set -u
 PANEL="California Institute of Technology 0x1626 0x00006002"
 ZOWIE="BNQ ZOWIE XL LCD EBXCN01008SL0"
 ODYSSEY="Samsung Electric Company Odyssey G93SC"
-ZOWIE_SCALE=0.8     # 2400x1350 logical: at 1 a 24.5" 1080p panel looked twice the laptop's size (2026-12-21). Same as in general.lua.
+ZOWIE_SCALE=1       # Aley's choice (2026-12-22), after 0.8 for a day: below 1 VS Code left part of its window empty. Same as in general.lua.
 # The Odyssey keeps a 5120x1440 workspace on any link: scale 1 at its native 5120x1440, 0.75 at the 3840x1080 it gets when it shares the
 # dock (at 1 that was even larger than the ZOWIE at 1, 2026-12-21). Same rule as odyssey_scale() in general.lua.
 ODYSSEY_WIDTH=5120

@@ -75,13 +75,13 @@ hl.monitor({
 
 -- BenQ ZOWIE XL (24.5", 1920x1080 up to 240 Hz; its EDID prefers 60). By serial: another ZOWIE XL model has other modes. 2000 = the panel's
 -- logical width (3200 px at scale 1.6). 240 Hz also fits next to a 3840x1080@120 Odyssey on the shared dock link (tested 2026-12-21).
--- Scale 0.8 (2400x1350 logical): at 1 everything looked twice the laptop's size. Apps with fractional scaling (Firefox, kitty, the shell)
--- stay sharp; X11 apps are not scaled (force_zero_scaling) and use the laptop's Xft.dpi, so they look large here. desk-layout.sh uses the same scale.
+-- Scale 1 (Aley's choice, 2026-12-22): 0.8 showed more, but below 1 VS Code left part of its window empty (docs/hyprland-desktop.md).
+-- X11 apps use the laptop's Xft.dpi, so they look large here. desk-layout.sh uses the same scale.
 hl.monitor({
     output = "desc:BNQ ZOWIE XL LCD EBXCN01008SL0",
     mode = "1920x1080@240",
     position = "2000x0",
-    scale = 0.8,
+    scale = 1,
 })
 
 -- Any other monitor (office, projector; HDMI or USB-C): its own preferred mode, automatic scale, above the laptop like the desk at home.
