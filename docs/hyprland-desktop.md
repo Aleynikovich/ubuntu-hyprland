@@ -66,6 +66,7 @@ Not touched: Plasma configs (`kdeglobals`, `dolphinrc`, `konsolerc`, `fontconfig
 - **Shell logs:** `session-bin/qs` is a shim that keeps each shell instance's output (Quickshell logs to stdout) in `~/.local/state/hyprland-ii/qs-<config>.log` (previous run as `.1`) with start/exit lines; `ipc`/`kill`/etc. subcommands pass straight through. Quickshell's own `.qslog` files are in `$XDG_RUNTIME_DIR` and are lost at logout.
 - **Icons:** `QS_ICON_THEME=breeze-dark` (the private Qt has no KDE platform theme).
 - **VS Code on Hyprland:** `~/.vscode/argv.json` gets `"password-store": "gnome-libsecret"` (Hyprland isn't auto-detected).
+- **VS Code at a monitor scale below 1 (2026-12-22):** on the ZOWIE (scale 0.8) VS Code 1.151 (Electron 43) drew only 1920x1043 of its 2398x1303 window and left the right and bottom fifth empty. The cause is Chromium's fractional scaling; `--disable-features=WaylandFractionalScaleV1` makes it fill the window (tested on the ZOWIE at 0.8 and the laptop at 1.6). It then draws at a whole scale and Hyprland resizes the result, so text can be slightly softer. Phase 70 adds the flag to `~/.local/share/applications/com.microsoft.VSCode*.desktop` and to a `session-bin/code` shim (`templates/vscode/code-shim`). Only the first VS Code process reads it, so quit every window after a change. Other Chromium/Electron apps (Chrome, Discord, Claude) are untested at 0.8 and may need the same flag.
 
 ## Monitors
 

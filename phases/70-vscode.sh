@@ -46,6 +46,17 @@ fi
 code --version | head -1
 ok "VS Code installed (updates come with apt upgrade)."
 
+step "VS Code launchers (window scaling below 1; docs/hyprland-desktop.md)"
+# SUPER+C / SUPER+X / a terminal run `code` (the shim, first in the session's PATH); the launcher and "open with" use the desktop files.
+# Rollback: rm "$PREFIX/session-bin/code" ~/.local/share/applications/com.microsoft.VSCode{,.UrlHandler}.desktop
+install -Dm755 "$REPO/templates/vscode/code-shim" "$PREFIX/session-bin/code"
+mkdir -p ~/.local/share/applications
+for f in com.microsoft.VSCode com.microsoft.VSCode.UrlHandler; do
+  [ -f "/usr/share/applications/$f.desktop" ] || continue
+  sed 's|^Exec=/usr/share/code/code|& --disable-features=WaylandFractionalScaleV1|' "/usr/share/applications/$f.desktop" > ~/.local/share/applications/$f.desktop
+done
+update-desktop-database ~/.local/share/applications 2>/dev/null || true
+
 step "VS Code settings and extensions (templates/vscode)"
 # Settings only if there are none yet (never overwrite yours); extensions are installed if missing.
 # The repo copy leaves out machine-specific paths, the cloud project id and the terminal auto-approve list on purpose.

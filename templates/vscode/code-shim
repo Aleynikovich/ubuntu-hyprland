@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# VS Code below monitor scale 1 (the ZOWIE at 0.8): Chromium's fractional scaling draws only 80% of the window and leaves the rest empty
+# (2026-12-22, VS Code 1.151 / Electron 43). Without it VS Code draws at a whole scale and Hyprland resizes the result.
+# Only the first process reads the flag, so it is left out when VS Code already runs (the CLI prints a warning for it) and for subcommands.
+case "${1:-}" in
+  tunnel|serve-web|agent|chat|-v|--version|-h|--help|-s|--status) exec /usr/bin/code "$@" ;;
+esac
+pgrep -xu "$(id -u)" code >/dev/null && exec /usr/bin/code "$@"
+exec /usr/bin/code --disable-features=WaylandFractionalScaleV1 "$@"
