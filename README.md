@@ -5,7 +5,7 @@ Setup scripts and fixes for a **Lenovo Legion 7 16IRX9** (i9 + RTX 4070) running
 1. **Laptop fixes**: Bluetooth audio, sleep and hibernate, hybrid graphics, responsiveness, lid close, a tuned Windows VM. They work on stock Ubuntu; no desktop required.
 2. **Personal desktop (optional)**: Hyprland with end-4's dots, built from source into your home folder.
 
-Tested on: DMI product `83FD`, kernel `7.0.0-38-generic`, NVIDIA driver 595 (open), Realtek RTL8852CE Wi-Fi/Bluetooth, boot through Limine. Other Legion models: see [Safety](#safety-and-rollback).
+Tested on: DMI product `83FD`, kernel `7.0.0-44-generic`, NVIDIA driver 595 (open), Realtek RTL8852CE Wi-Fi/Bluetooth, boot through Limine. Other Legion models: see [Safety](#safety-and-rollback).
 
 ## The fixes at a glance
 

@@ -40,7 +40,7 @@ Bump with `maintenance/bump.sh <component> [new-tag]` (e.g. `maintenance/bump.sh
 
 ### The dots
 
-- `maintenance/diff-dots.sh` lists what differs between `~/.config/{hypr,quickshell,fuzzel,matugen,wlogout,fish,xdg-desktop-portal,foot}` and the pinned dots (`DOTS_COMMIT`); `-p` shows the diffs, paths filter (`diff-dots.sh -p hypr/custom`). Before bumping `DOTS_COMMIT`, `diff-dots.sh --against origin/main` lists the files the bump changes and flags those you changed too (C), with whether they merge cleanly. Read-only; upstream trees are cached in `~/src/hypr/dots-pinned`.
+- `maintenance/diff-dots.sh` lists what differs between `~/.config/{hypr,quickshell,fuzzel,matugen,wlogout,fish,xdg-desktop-portal,foot}` and the pinned dots (`DOTS_COMMIT`); files this repo installs over the dots (`templates/hypr-custom/`, `templates/quickshell-ii/`) are compared with the repo's copy; `-p` shows the diffs, paths filter (`diff-dots.sh -p hypr/custom`). Before bumping `DOTS_COMMIT`, `diff-dots.sh --against origin/main` lists the files the bump changes and flags those you changed too (C), with whether they merge cleanly. Read-only; upstream trees are cached in `~/src/hypr/dots-pinned`.
 - Templates (fresh installs): phase 50 fills `~/.config/hypr/custom/*.lua` from `templates/hypr-custom/` only where the file is blank or missing, and applies `templates/illogical-impulse-config.json` (foot for the terminal/update/password actions, `maintenance/update.sh` instead of pacman, foot/VS Code pinned) to the shell's `config.json`, only to keys still at the dots' kitty/pacman default.
 
 ### The system (apt)

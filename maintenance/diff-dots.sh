@@ -21,12 +21,14 @@ CACHE=$SRC/dots-pinned
 eval "$(grep -m1 '^COPY=(' "$REPO/phases/50-dots.sh")"
 [ "${#COPY[@]}" -gt 0 ] || die "couldn't read COPY=(...) from phases/50-dots.sh"
 DIRS=("${COPY[@]}" foot)
-# Written at runtime by the shell/fish/switchwall.sh, not by anyone's hand. Matched against the path relative to ~/.config.
-IGNORE='^(fish/fish_variables|hypr/custom/scripts/__restore_video_wallpaper\.sh|foot/foot\.ini\.orig)$|(^|/)\.git$|(^|/)__pycache__/|\.pyc$|\.bak[^/]*$'
+# Written at runtime by the shell/fish/switchwall.sh, not by anyone's hand, or the *.orig copies this repo's installers save. Matched against the path relative to ~/.config.
+IGNORE='^(fish/fish_variables|hypr/custom/scripts/__restore_video_wallpaper\.sh)$|(^|/)\.git$|(^|/)__pycache__/|\.pyc$|\.bak[^/]*$|\.orig$'
 # Expected to show as M: edited in place by this repo's phases, or rewritten by matugen on every wallpaper change.
 label(){ # label <rel> -> why the file differs, if known
   case $1 in
-    hypr/hyprlock.conf|quickshell/ii/scripts/colors/applycolor.sh) echo '  (phase 50 edits this)' ;;
+    hypr/hyprlock.conf|quickshell/ii/scripts/colors/applycolor.sh|quickshell/ii/scripts/colors/terminal/sequences.txt) echo '  (phase 50 edits this)' ;;
+    quickshell/ii/modules/ii/bar/BarMorph.qml|quickshell/ii/modules/ii/bar/BarContent.qml|quickshell/ii/modules/ii/bar/bar_morph.*|quickshell/ii/modules/ii/bar/cava_morph.conf)
+      echo '  (bar/install_bar.sh)' ;;
     hypr/hypridle.conf) echo '  (phase 90 edits this)' ;;
     hypr/hyprland/colors.lua|hypr/hyprlock/colors.conf|fuzzel/fuzzel_theme.ini) echo '  (matugen: wallpaper colours)' ;;
   esac
@@ -82,6 +84,12 @@ template_for(){ # template_for <rel> -> repo template phase 50 installs at ~/.co
   esac
 }
 
+overlay_for(){ # overlay_for <rel> -> repo file that templates/quickshell-ii/install.sh copies over upstream's, if any
+  # Not in template_for: on a dots bump (--against) upstream's changes to these files matter, since the overlay hides them.
+  local o=$REPO/templates/quickshell-ii/${1#quickshell/ii/}
+  [[ $1 != quickshell/ii/*.qml ]] || [ ! -f "$o" ] || echo "$o"
+}
+
 wanted(){ # wanted <rel> -> 0 if it passes the path filter
   local f
   [ "${#FILTER[@]}" -gt 0 ] || return 0
@@ -120,7 +128,7 @@ if [ -z "$AGAINST" ]; then
   for rel in "${FILES[@]}"; do
     wanted "$rel" || continue
     local_f=$HOME/.config/$rel ref=$B/$rel tag='' lbl="dots@${BASE:0:7}/$rel"
-    t=$(template_for "$rel")
+    t=$(template_for "$rel"); [ -n "$t" ] || t=$(overlay_for "$rel")
     if [ -n "$t" ]; then ref=$t tag='  (vs templates/)' lbl="templates/${t#"$REPO"/templates/}"; fi
     [ -n "$t" ] || tag=$(label "$rel")
     same "$ref" "$local_f" && { [ -z "$t" ] || { note T; [ $PATCH = 1 ] || echo "T  $rel"; }; continue; }
@@ -168,7 +176,7 @@ if [ -z "$AGAINST" ] && [ -f "$OV" ] && wanted illogical-impulse/config.json; th
     # One "path = value" line per template leaf (arrays compared whole); print those where config.json differs.
     leaves='paths(type != "object") as $p | select(($p | map(type) | index("number")) == null) | $p'
     while IFS= read -r p; do
-      want=$(jq -c --argjson p "$p" 'getpath($p)' "$OV"); have=$(jq -c --argjson p "$p" 'getpath($p)' "$CJ")
+      want=$(jq -c --argjson p "$p" 'getpath($p)' "$OV" | sed "s|@HOME@|$HOME|g; s|@REPO@|$REPO|g"); have=$(jq -c --argjson p "$p" 'getpath($p)' "$CJ")
       [ "$want" = "$have" ] && { note T; continue; }
       note M; echo "M  config.json $(jq -rn --argjson p "$p" '$p | join(".")'): $have  (template: $want)"
     done < <(jq -c "$leaves" "$OV")

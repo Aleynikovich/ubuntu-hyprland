@@ -30,6 +30,18 @@ if ! cmp -s "/boot/vmlinuz-$v" "$ESP/vmlinuz" || ! cmp -s "/boot/initrd.img-$v" 
   sync
   logger -t limine-esp-sync "ESP now boots $v"
 fi
+# Menu labels = the kernels actually stored on the ESP. Cosmetic, so a failure here must not fail the kernel install.
+kver(){ strings "$1" 2>/dev/null | grep -m1 -oE '^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-[a-z]+' || true; }
+relabel(){
+  awk -v new="$v" -v old="$(kver "$ESP/vmlinuz.old")" '
+    /^\/Ubuntu \(.*, previous\)$/ { if (old != "") $0 = "/Ubuntu (" old ", previous)"; print; next }
+    /^\/Ubuntu \(/ { $0 = "/Ubuntu (" new ")" }
+    { print }' "$1" > "$1.new" && [ -s "$1.new" ] || return 1
+  if cmp -s "$1" "$1.new"; then rm -f "$1.new"; else mv -f "$1.new" "$1" && sync; fi
+}
+for f in "$ESP/limine.conf" "$ESP/EFI/limine/limine.conf"; do
+  [ ! -f "$f" ] || relabel "$f" || { rm -f "$f.new" || true; logger -t limine-esp-sync "could not update the labels in $f" || true; }
+done
 EOF
 sudo chmod 755 /usr/local/sbin/limine-esp-sync
 sudo tee /etc/kernel/postinst.d/zz-limine-esp >/dev/null <<'EOF'

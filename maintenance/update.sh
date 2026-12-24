@@ -401,7 +401,7 @@ check_limine_conf(){ # conf newest
     check_hash "$m" "default initrd" || true
   fi
   for a in mem_sleep_default=s2idle resume=UUID= resume_offset=; do
-    [[ " $c " == *" $a"* ]] || bootbad "$conf default entry cmdline lacks $a (phase 90/91; /etc/limine-esp.conf)."
+    [[ " $c " == *" $a"* ]] || bootbad "$conf default entry cmdline lacks $a (re-run phase 91)."
   done
   if [ -f /usr/lib/firmware/edid/eDP-1.bin ] && [[ " $c " != *" drm.edid_firmware="* ]]; then
     bootbad "$conf default entry cmdline lacks drm.edid_firmware= although /usr/lib/firmware/edid/eDP-1.bin exists (phase 93)."

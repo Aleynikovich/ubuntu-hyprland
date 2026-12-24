@@ -21,4 +21,4 @@ step "Initramfs for the running kernel (the ESP copy is synced by the phase 91 h
 sudo update-initramfs -u -k "$(uname -r)"
 lsinitramfs "/boot/initrd.img-$(uname -r)" | grep -c 'plymouth/themes/cuts' || true
 
-ok "Reboot to see it. If the screen looks wrong, choose 'Ubuntu (7.0.0-31-generic, previous)' in the Limine menu."
+ok "Reboot to see it. If the screen looks wrong, choose the second entry, 'Ubuntu (<version>, previous)', in the Limine menu."
