@@ -80,7 +80,7 @@ s_claude(){
 
 s_webcam(){
   local W="$R/arch/webcam-server" E=/etc/webcam-server B="$UH/.cache/xps-setup/go2rtc"
-  pac ffmpeg v4l-utils intel-media-driver avahi nss-mdns
+  pac ffmpeg libpulse v4l-utils intel-media-driver avahi nss-mdns caddy
   if [ "$(cat /usr/local/share/go2rtc.commit 2>/dev/null)" != "$GO2RTC_COMMIT" ]; then
     pac go
     as_user mkdir -p "$B"
@@ -91,21 +91,27 @@ s_webcam(){
     install -m755 "$B/go2rtc-built" /usr/local/bin/go2rtc
     install -d /usr/local/share; echo "$GO2RTC_COMMIT" > /usr/local/share/go2rtc.commit
   fi
-  install -m755 "$W/webcam-server-config" /usr/local/bin/webcam-server-config
+  install -m755 "$W/webcam-server-config" "$W/webcam-web" "$W/webcam-speaker" /usr/local/bin/
+  install -Dm644 "$W/web/webcams.html" /usr/local/share/webcam-web/webcams.html
   install -Dm644 "$W/sysusers.conf" /etc/sysusers.d/webcam-server.conf
   systemd-sysusers /etc/sysusers.d/webcam-server.conf
+  # Talking through the speakers: the desktop's sound server listens in a directory that only the webcam server can enter
+  sed "s/@USER@/$U/" "$W/webcam-speaker.tmpfiles" > /etc/tmpfiles.d/webcam-speaker.conf; systemd-tmpfiles --create /etc/tmpfiles.d/webcam-speaker.conf
+  install -Dm644 "$W/50-webcam-speaker.conf" /etc/pipewire/pipewire-pulse.conf.d/50-webcam-speaker.conf
   install -d "$E"
+  install -m644 "$W/Caddyfile" "$E/Caddyfile"
   if [ ! -e "$E/server.env" ]; then   # once: a re-run keeps the password and your settings
     ( umask 077; sed "s/@PASSWORD@/$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(16)))')/" "$W/server.env" > "$E/server.env" )
   fi
   [ -e "$E/extra.yaml" ] || install -m640 -g webcam "$W/extra.yaml" "$E/extra.yaml"
-  install -m644 "$W/webcam-server.service" "$W/webcam-rescan.service" /etc/systemd/system/
+  install -m644 "$W/webcam-server.service" "$W/webcam-web.service" "$W/webcam-rescan.service" "$W/webcam-network.service" "$W/webcam-network.timer" /etc/systemd/system/
   install -m644 "$W/99-webcam-server.rules" /etc/udev/rules.d/
   # http://<hostname>.local from other machines, and .local names (this one, network cameras) from here
   grep -qE '^hosts:.*mdns' /etc/nsswitch.conf || sed -i -E '/^hosts:/ s/ (resolve|files|dns)( |$)/ mdns_minimal [NOTFOUND=return] \1\2/' /etc/nsswitch.conf
   systemctl daemon-reload; udevadm control --reload
   systemctl enable --now avahi-daemon.service
-  systemctl enable webcam-server.service; systemctl restart webcam-server.service
+  systemctl enable webcam-server.service webcam-web.service; systemctl restart webcam-server.service webcam-web.service
+  systemctl enable --now webcam-network.timer
 }
 
 s_power(){ # a server stays awake: lid, idle and the power menu never suspend it

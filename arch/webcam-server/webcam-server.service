@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 User=webcam
-SupplementaryGroups=video render
+SupplementaryGroups=video render audio
 EnvironmentFile=/etc/webcam-server/server.env
 RuntimeDirectory=webcam-server
 StateDirectory=webcam-server

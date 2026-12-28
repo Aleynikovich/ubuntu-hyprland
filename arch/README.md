@@ -43,8 +43,18 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 ```
 
 - Every connected camera, the built-in one included, gets a stream. Cameras can be plugged in and out while it runs. Names stay the same per USB port.
-- A camera is on only while someone watches it. Sound is not streamed.
+- The page asks for the login once per browser and remembers it with a cookie (`webcam-web.service`, Caddy). Browsers on iPhones need that: they don't send a login with live video.
+- The page (`webcam-server/web/webcams.html`) shows one camera big and the others small, all in a grid, or only one. Tap a small one to make it big.
+  Settings: names, order, hiding, turning, mirroring, colour, and playing only the big camera to save data. Each browser remembers its own. go2rtc's own page is at `/server`.
+- A camera is on only while someone watches it. **Sound** (USB cameras with a microphone, and the phone app) is off until you choose a camera under the sound button, and the
+  microphone is only open while someone listens. `SOUND=0` in `/etc/webcam-server/server.env` turns it off for everybody.
+  Rumble and hiss are filtered out (`SOUND_FILTER`). A phone sends sound when **Send sound** is ticked in its app.
+- **Talk** sends your voice to this computer's speakers (`SPEAKER`, `SPEAKER_VOLUME` in `server.env`). Browsers only allow the microphone over https, which Tailscale
+  provides: turn on HTTPS certificates in its admin console (DNS), run `tailscale serve --bg 1984` and use `https://<machine>.<tailnet>.ts.net`. Only your own
+  Tailscale devices can open it, but the machine's name ends up in the public list of certificates.
+- A camera that hangs sideways: `TURN="name:270"` in `server.env` turns it for everybody, the turn button on the page only in that browser.
 - Other programs (VLC, Home Assistant, Frigate): `rtsp://webcam:<password>@<hostname>.local:8554/<stream name>`.
+- A phone with the [IP Camera app](https://github.com/Aleynikovich/android-ip-camera) on the same network gets a stream by itself within a minute, also after its address changed. To forget it, delete `/var/lib/webcam-server/phones.json` and restart the server.
 - `webcam-server-config --list` shows the cameras and the picture size chosen for each. Limits are in `server.env`; network cameras go in `/etc/webcam-server/extra.yaml`.
 - The server runs without anyone logged in, with the lid closed, and the machine never suspends.
 - Traffic is not encrypted. Keep it on the home network; don't forward these ports on the router.
@@ -69,7 +79,7 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 
 ## Rollback
 
-- Webcam server: `sudo systemctl disable --now webcam-server`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.service`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config}`.
+- Webcam server: `sudo systemctl disable --now webcam-web webcam-server webcam-network.timer`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.{service,timer}`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config,webcam-web}`.
 - Sleep: `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target`, delete `/etc/systemd/logind.conf.d/10-webcam-server.conf`.
 - NVIDIA: `sudo pacman -Rns nvidia-prime nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
 - Firewall: `sudo ufw status numbered`, then `sudo ufw delete <number>`.

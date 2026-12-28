@@ -28,7 +28,24 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   and coming back when the camera's driver is unbound and bound. 1280x720; 30 fps in good light, 10-15 in a dim room (the camera
   lengthens its exposure; not a fault). About 8-11 Mbit/s per stream. The camera sits below the screen and sees mostly keyboard.
 - **USB camera (Logitech C615):** added by itself when plugged in, 1920x1080 MJPG. Recorded with ffmpeg together with the built-in one, both
-  encoded on the Intel GPU, without USB bandwidth trouble (15 fps in a dim room: `exposure_dynamic_framerate`). Not yet watched through go2rtc.
+  encoded on the Intel GPU, without USB bandwidth trouble (15 fps in a dim room: `exposure_dynamic_framerate`). Streams through go2rtc
+  together with the other cameras. After half an hour it fell off the bus (`error -71`, port 1-2) until it was plugged in again: if that repeats, suspect
+  the port, the cable or the camera.
+- **Phone camera (Note 20 Ultra, the owner's IP Camera app, own private repo `android-ip-camera`):** found by itself over mDNS, saved by the service
+  user, streams 1920x1080 at about 4 Mbit/s and 17 fps in a dim room. `webcam-network.timer` causes no restarts. No password on the phone's stream, by choice.
+- **Web page login:** Caddy (`webcam-web.service`, port 1984) in front of go2rtc (now 127.0.0.1:1985) turns the login into a cookie, because browsers on
+  iPhones don't send a login with a WebSocket. Tested with curl; watched live from an Android phone over Tailscale (WebRTC and MSE).
+- **Own page** (`webcam-server/web/webcams.html`, served by Caddy at `/`; go2rtc's own at `/server`): layouts, names, order and sound choice, kept per browser. Camera
+  names and microphones come from `/run/webcam-server/cameras.json`. Tested in headless Firefox (three cameras and sound at once); all three watched from an Android phone and a Linux computer over Tailscale.
+- **Sound (C615):** `<camera>_sound` is a stream of its own (Opus and AAC), so the picture never restarts for it. A go2rtc source must not contain `{input}`: it is
+  taken for a template and skipped. The built-in camera has no microphone in its USB device; the laptop's own (card PCH) recorded very loud and is not used.
+- **Noise in that sound:** rumble below 120 Hz and hiss. `SOUND_FILTER` (built-in default) lowers it by 11-17 dB; a normal voice loses under 1 dB, a very quiet one about 5.
+- **Turned cameras:** `TURN` in `server.env` (the C615 hangs sideways: 270). The page turns the picture, the stream is as recorded. "Full screen" lets the page go full
+  screen with the camera filling it, because full screen of the camera alone loses the turning.
+- **Talking** (the owner checks on their cats): browser microphone -> WebRTC -> go2rtc -> `webcam-speaker` -> the desktop's sound server through its own socket in
+  `/run/webcam-speaker` (`50-webcam-speaker.conf`). Tested from headless Firefox into a silent test speaker, volume set and put back. The offer must also ask for
+  video, or go2rtc takes the browser for a camera. Needs https: `tailscale serve --bg 1984` is on, with a valid certificate. The owner confirmed that it works.
+- **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
 - **NVIDIA 580 (AUR):** loads, `nvidia-smi` and CUDA video decoding work. NVENC doesn't: Arch's ffmpeg wants driver 610 or newer.
@@ -48,8 +65,10 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Not verified
 
-- **The web page from another device** (home network and Tailscale), and WebRTC (live view in the browser). Checks run on this machine
-  itself bypass the firewall: only another device proves access.
+- **The web page on an iPhone** (Safari, Brave) with the cookie login: the owner has not confirmed it yet.
+- **Talking without a desktop session** (`webcam-speaker` then uses ALSA directly).
+- **Sound on a real phone**, above all an iPhone (it only plays sound that a tap started).
+- **The phone's camera goes off** about 5 seconds after the last viewer; and the phone coming back after a new address or a reboot.
 - **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
 - **`prime-run <app>`** with a real application. Reports for this model describe hangs on `lspci` while the GPU is powered off, so
@@ -58,30 +77,23 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Next (agreed or planned with the owner, 2026-12-28)
 
-1. **Android app for a Galaxy Note 20 Ultra 5G**, used only as a camera for this server. The owner wants their own app instead of IP Webcam.
-   Nothing exists yet: not decided are where the code lives (own repo or a folder here) and how the phone delivers the stream. Suggestion:
-   - The app serves H.264 (not H.265: browsers) over RTSP with a login, from Camera2/CameraX and MediaCodec. go2rtc pulls it, with one
-     line in `/etc/webcam-server/extra.yaml`: `note20: rtsp://user:password@<phone>:<port>/<path>`. Test it with `ffprobe` first.
-   - A foreground service of type `camera`, exempt from battery optimisation, that restarts the stream after Wi-Fi drops.
-   - Open the camera only while a client is connected, as the server does with the USB cameras; screen off; 1080p and a capped bitrate for heat.
-   - The phone stays on a charger: "Protect battery" on. Check its Android version before choosing the API level.
-   - No Android tools are installed on this machine yet.
-2. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
-3. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
-4. **Open the web page from the phone** at home and over Tailscale: not confirmed yet.
-5. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
+1. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
+2. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
+3. **Sound from the phone camera:** built (`android-ip-camera`, pull request 1: `/mic`, Opus, announced as `sound=/mic`), passes on an emulator. To do: install it on the
+   Note 20, tick **Send sound**, and check that the server adds `<phone>_sound` by itself.
+4. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
 
 ## Worth discussing with the owner
 
 - Battery: this laptop stays plugged in. Limit charging in the BIOS (Power Management > Primary Battery Charge Configuration).
 - "AC Recovery"/"Wake on AC" in the BIOS, so the server returns after a power cut.
 - Recording or motion detection (Frigate). Never forward ports 1984 or 8554 on the router: Tailscale does remote access.
-- Audio from the cameras' microphones is off on purpose.
+- Sound: everybody with the login can listen in. `SOUND=0` in `server.env` turns it off. A longer password than the present one was advised.
 
 ## Facts
 
 - go2rtc is built from a pinned commit (`GO2RTC_COMMIT` in `install.sh`), because Microsoft Defender flagged the prebuilt binary (probably a false alarm).
-- Web page: port 1984, RTSP 8554, WebRTC 8555 (go2rtc). A camera is only opened while someone watches it.
+- Web page: port 1984 (Caddy; go2rtc behind it on 127.0.0.1:1985), RTSP 8554, WebRTC 8555 (go2rtc). A camera is only opened while someone watches it.
 - Login: `/etc/webcam-server/server.env` (root only). Don't print the password into logs or commit it.
 - Own streams or network cameras: `/etc/webcam-server/extra.yaml`. The file in `/run` is generated at every start.
 - Sleep is masked and the lid is ignored on purpose.

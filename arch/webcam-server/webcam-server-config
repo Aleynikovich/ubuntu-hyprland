@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Print the go2rtc config for the webcams connected right now, one stream per camera.
+"""Print the go2rtc config for the webcams connected right now and the phones that run the IP Camera app, one stream per camera.
 
 webcam-server.service runs this with --save before every start; webcam-rescan.service compares the output after a camera is
-plugged in or out. Settings come from /etc/webcam-server/server.env. `webcam-server-config --list` shows cameras and choices."""
+plugged in or out. webcam-network.timer runs it with --network-changed to notice phones. Settings come from /etc/webcam-server/server.env. `webcam-server-config --list` shows cameras and choices."""
 import glob
+import ipaddress
 import json
 import os
 import re
@@ -11,6 +12,12 @@ import subprocess
 import sys
 
 NAMES = "/var/lib/webcam-server/names.json"  # camera (USB port + model) -> stream name, so URLs survive replugging and reboots
+# Webcam microphones pick up rumble and hiss. SOUND_FILTER=0: as recorded
+CLEAN = os.environ.get("SOUND_FILTER") or "highpass=f=120,lowpass=f=9000,afftdn=nr=25:nf=-34:tn=1"
+TALK = "/usr/local/bin/webcam-speaker"
+CAMERAS = "/run/webcam-server/cameras.json"  # for the web page: names, and which stream has the sound
+SECURE = "/var/lib/webcam-server/secure.json"
+PHONES = "/var/lib/webcam-server/phones.json"  # the app's id -> name and address; a phone that is off keeps its stream
 FFMPEG_FORMAT = {"H264": "h264", "MJPG": "mjpeg", "YUYV": "yuyv422", "NV12": "nv12"}  # v4l2 fourcc -> ffmpeg name, best first
 MAX_W, MAX_H, MAX_FPS = (int(os.environ.get(k) or d) for k, d in (("MAX_WIDTH", 1920), ("MAX_HEIGHT", 1080), ("MAX_FPS", 30)))
 
@@ -60,6 +67,76 @@ def cameras():
     return found
 
 
+def microphone(path):
+    """go2rtc source for the microphone in the same USB device as this camera, or None. It is only opened while somebody listens."""
+    usb = os.path.dirname(os.path.realpath(f"/sys/class/video4linux/{os.path.basename(os.path.realpath(path))}/device"))
+    if os.environ.get("SOUND") == "0" or not os.path.exists(usb + "/idVendor"):
+        return None
+    for card in sorted(glob.glob("/sys/class/sound/card[0-9]*")):
+        if not os.path.realpath(card + "/device").startswith(usb + "/"):
+            continue
+        try:
+            with open(card + "/id") as f:
+                name = f.read().strip()
+            with open(f"/proc/asound/{os.path.basename(card)}/stream0") as f:
+                capture = f.read().partition("Capture:")[2]
+        except OSError:
+            continue
+        channels, rates = re.search(r"Channels: (\d+)", capture), re.findall(r"\b\d{4,6}\b", " ".join(re.findall(r"Rates: (.*)", capture)))
+        if channels and rates and re.fullmatch(r"\w+", name):
+            layout, rate = "mono" if channels[1] == "1" else "stereo", "48000" if "48000" in rates else rates[-1]
+            # Opus for WebRTC, AAC for browsers that fall back to MP4. No "{input}" here: go2rtc takes such a source for a template and skips it
+            return f"ffmpeg:hw:CARD={name},DEV=0#input=-f alsa -ch_layout {layout} -sample_rate {rate} -i hw:CARD={name},DEV=0#audio=opus#audio=aac" + (f"#raw=-af {CLEAN}" if CLEAN != "0" else "")
+    return None
+
+
+def parse_phones(text):
+    """avahi-browse -rptk _rtsp._tcp -> {id: {"model", "url"}} for phones with github.com/Aleynikovich/android-ip-camera"""
+    found = {}
+    for line in text.splitlines():
+        part = line.split(";", 9)
+        if len(part) != 10 or part[0] != "=" or part[2] != "IPv4":
+            continue
+        txt = dict(t.split("=", 1) for t in re.findall(r'"([^"]*)"', part[9]) if "=" in t)
+        # Anybody on the network can announce anything: only plain private addresses and paths get into the config
+        try:
+            address, port = ipaddress.IPv4Address(part[7]), int(part[8])
+        except ValueError:
+            continue
+        if (txt.get("app") != "dev.aley.ipcamera" or not re.fullmatch(r"[0-9a-f-]{36}", txt.get("id", ""))
+                or not re.fullmatch(r"/\w{1,20}", txt.get("path", "")) or not address.is_private or not 0 < port < 65536):
+            continue
+        model = re.sub(r"\\(\d{3})", lambda m: chr(int(m[1]) % 256), part[3])
+        sound = txt.get("sound", "")
+        found[txt["id"]] = {"model": model, "url": f"rtsp://{address}:{port}{txt['path']}",
+                            "sound": f"rtsp://{address}:{port}{sound}" if re.fullmatch(r"/\w{1,20}", sound) else None}
+    return found
+
+
+def secure_url():
+    """https address of the web page through Tailscale, or None. Browsers only give a page the microphone over https."""
+    try:
+        names = json.loads(run("tailscale", "status", "--json").stdout).get("CertDomains") or []
+    except (OSError, ValueError):
+        names = []
+    return f"https://{names[0]}" if names else load(SECURE).get("url")  # at boot Tailscale may not be connected yet
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def phones():
+    """(the phones known before, those and the ones announced now)"""
+    known = load(PHONES)
+    seen = parse_phones(run("avahi-browse", "-rptk", "_rtsp._tcp").stdout)
+    return known, known | dict(list(seen.items())[:20])
+
+
 def assign_names(cams, known):
     names, used = {}, set(known.values())
     for cid, model, _, _ in cams:
@@ -82,20 +159,33 @@ def source(path, mode, hardware):
 
 
 def main():
-    try:
-        with open(NAMES) as f:
-            known = json.load(f)
-    except (OSError, ValueError):
-        known = {}
+    before, net = phones()
+    if "--network-changed" in sys.argv:
+        sys.exit(before == net)
+    known = load(NAMES)
     cams = cameras()
-    names = assign_names(cams, known)
+    names = assign_names(cams + [(pid, p["model"], None, None) for pid, p in net.items()], known)
     if "--list" in sys.argv:
         for cid, model, path, mode in cams:
             print(f"{names[cid]}: {model}, {mode[0]} {mode[1]}x{mode[2]} at {mode[3]:g} fps, {path}")
+        for pid, p in net.items():
+            print(f"{names[pid]}: {p['model']}, phone, {p['url']}")
         return
+    mics = {names[cid]: mic for cid, _, path, _ in cams if (mic := microphone(path))}
+    talking = {names[pid]: p["sound"] for pid, p in net.items() if p.get("sound") and os.environ.get("SOUND") != "0"}
     if "--save" in sys.argv:
         with open(NAMES, "w") as f:
             json.dump(known, f, indent=1)
+        with open(PHONES, "w") as f:
+            json.dump(net, f, indent=1)
+        with open(CAMERAS, "w") as f:
+            turned = dict(re.findall(r"(\w+):(90|180|270)\b", os.environ.get("TURN") or ""))
+            secure, speaker = secure_url(), os.environ.get("SPEAKER") != "0"
+            json.dump({"speaker": "speaker" if speaker else None, "secure": secure, "cameras": [{"id": names[i], "name": model, "sound": names[i] + "_sound" if names[i] in mics | talking else None,
+                        "turn": int(turned.get(names[i], 0))}
+                       for i, model in [(cid, model) for cid, model, _, _ in cams] + [(pid, p["model"]) for pid, p in net.items()]]}, f)
+        with open(SECURE, "w") as f:
+            json.dump({"url": secure}, f)
     # The same test encode go2rtc uses
     hardware = run("ffmpeg", "-v", "error", "-init_hw_device", "vaapi", "-f", "lavfi", "-i", "testsrc2", "-t", "1",
                    "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-").returncode == 0
@@ -105,14 +195,18 @@ def main():
         # Only what a camera server needs: no config editor, no shell sources
         "app": {"modules": ["api", "ws", "http", "rtsp", "webrtc", "mp4", "hls", "mjpeg", "exec", "ffmpeg"]},
         "api": {
-            "listen": ":1984", "username": user, "password": "${WEBCAM_PASSWORD}", "local_auth": True,
+            "listen": "127.0.0.1:1985", "username": user, "password": "${WEBCAM_PASSWORD}", "local_auth": True,
             "allow_paths": ["/", "/api", "/api/ws", "/api/streams", "/api/webrtc", "/api/frame.jpeg", "/api/stream.mjpeg",
                             "/api/frame.mp4", "/api/stream.mp4", "/api/stream.m3u8", "/api/hls/playlist.m3u8",
                             "/api/hls/segment.ts", "/api/hls/init.mp4", "/api/hls/segment.m4s"]},
         "rtsp": {"listen": ":8554", "username": user, "password": "${WEBCAM_PASSWORD}"},
         "webrtc": {"listen": ":8555"},
-        "exec": {"allow_paths": ["ffmpeg"]},
-        "streams": {names[cid]: [source(path, mode, hardware)] for cid, _, path, mode in cams},
+        "exec": {"allow_paths": ["ffmpeg", TALK]},
+        "streams": {names[cid]: [source(path, mode, hardware)] for cid, _, path, mode in cams}
+        | {name + "_sound": [mic] for name, mic in mics.items()}
+        | {names[pid]: [p["url"]] for pid, p in net.items()}
+        | {name + "_sound": [url, f"ffmpeg:{name}_sound#audio=aac"] for name, url in talking.items()}
+        | ({"speaker": [f"exec:{TALK}#backchannel=1#killsignal=15"]} if os.environ.get("SPEAKER") != "0" else {}),
     }
     print(json.dumps(config, indent=2))  # JSON is valid YAML
 
