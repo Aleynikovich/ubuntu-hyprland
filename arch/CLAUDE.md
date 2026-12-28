@@ -24,9 +24,12 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Verified (2026-12-28)
 
-- **Webcam server, built-in camera (the owner has no other):** login, snapshot, MP4, RTSP, encode on the Intel GPU, and the stream going
+- **Webcam server, built-in camera:** login, snapshot, MP4, RTSP, encode on the Intel GPU, and the stream going
   and coming back when the camera's driver is unbound and bound. 1280x720; 30 fps in good light, 10-15 in a dim room (the camera
   lengthens its exposure; not a fault). About 8-11 Mbit/s per stream. The camera sits below the screen and sees mostly keyboard.
+- **USB camera (Logitech C615):** added by itself when plugged in, 1920x1080 MJPG. Recorded with ffmpeg together with the built-in one, both
+  encoded on the Intel GPU, without USB bandwidth trouble (15 fps in a dim room: `exposure_dynamic_framerate`). Not yet watched through go2rtc.
+- **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
 - **NVIDIA 580 (AUR):** loads, `nvidia-smi` and CUDA video decoding work. NVENC doesn't: Arch's ffmpeg wants driver 610 or newer.
   `nvidia-prime` must be installed after it, or pacman pulls in Arch's `nvidia-utils`, which conflicts.
@@ -47,11 +50,26 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 - **The web page from another device** (home network and Tailscale), and WebRTC (live view in the browser). Checks run on this machine
   itself bypass the firewall: only another device proves access.
-- **External cameras.** Several on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
+- **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
 - **`prime-run <app>`** with a real application. Reports for this model describe hangs on `lspci` while the GPU is powered off, so
   nothing here powers it off.
 - **Touch:** taps and scrolling should work; the on-screen keyboard types through the `ydotool` shim (`session/shims/ydotool`).
+
+## Next (agreed or planned with the owner, 2026-12-28)
+
+1. **Android app for a Galaxy Note 20 Ultra 5G**, used only as a camera for this server. The owner wants their own app instead of IP Webcam.
+   Nothing exists yet: not decided are where the code lives (own repo or a folder here) and how the phone delivers the stream. Suggestion:
+   - The app serves H.264 (not H.265: browsers) over RTSP with a login, from Camera2/CameraX and MediaCodec. go2rtc pulls it, with one
+     line in `/etc/webcam-server/extra.yaml`: `note20: rtsp://user:password@<phone>:<port>/<path>`. Test it with `ffprobe` first.
+   - A foreground service of type `camera`, exempt from battery optimisation, that restarts the stream after Wi-Fi drops.
+   - Open the camera only while a client is connected, as the server does with the USB cameras; screen off; 1080p and a capped bitrate for heat.
+   - The phone stays on a charger: "Protect battery" on. Check its Android version before choosing the API level.
+   - No Android tools are installed on this machine yet.
+2. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
+3. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
+4. **Open the web page from the phone** at home and over Tailscale: not confirmed yet.
+5. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
 
 ## Worth discussing with the owner
 
