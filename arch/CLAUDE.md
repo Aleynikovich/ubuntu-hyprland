@@ -9,6 +9,31 @@ Goal: a webcam server first; the desktop should look and feel like the Ubuntu la
 **Installed and checked on this machine on 2026-12-28:** every installer step passes, no failed units, desktop, NVIDIA driver and webcam
 server work. What is still untested is listed below. Put each fix in `arch/` as well as on the system, and test before saying it works.
 
+## Do now: connect the phone camera (delete this section when it works)
+
+The owner's Galaxy Note 20 Ultra runs their IP Camera app and announces itself on the home network without a password. The server's side
+is in this repo but not installed or tested here yet. No need for the whole installer:
+
+```bash
+cd ~/src/ubuntu-hyprland && git pull --ff-only && cd arch/webcam-server
+sudo install -m755 webcam-server-config /usr/local/bin/
+sudo install -m644 webcam-network.service webcam-network.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now webcam-network.timer
+sudo systemctl restart webcam-server
+```
+
+Then check, in this order:
+
+1. `avahi-browse -rptk _rtsp._tcp` shows a line starting with `=`, with `app=dev.aley.ipcamera` and the phone's address. Nothing there: is the app's
+   server on (a notification says so; after a phone reboot it needs one tap), are both on the same network, does ufw let mDNS in (UDP 5353)?
+2. `sudo webcam-server-config --list` shows the phone, expected as `galaxy_note20_ultra_5g`. It must also be in `/var/lib/webcam-server/phones.json`: that
+   is written by the service as user `webcam`. If only root finds the phone, that user can't reach avahi over D-Bus.
+3. `ffprobe rtsp://<phone>:8554/cam`: H.264, 1920x1080. Then watch the stream on the web page; the phone's camera must go off about 5 seconds after
+   the last viewer.
+4. `systemctl list-timers webcam-network.timer` runs every minute, and `journalctl -u webcam-server` shows no restart each time.
+
+Fix what fails here in `arch/`, move the results to "Verified" below, and commit.
+
 ## Check first
 
 ```bash
