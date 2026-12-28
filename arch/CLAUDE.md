@@ -35,6 +35,11 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   user, streams 1920x1080 at about 4 Mbit/s and 17 fps in a dim room. `webcam-network.timer` causes no restarts. No password on the phone's stream, by choice.
 - **Web page login:** Caddy (`webcam-web.service`, port 1984) in front of go2rtc (now 127.0.0.1:1985) turns the login into a cookie, because browsers on
   iPhones don't send a login with a WebSocket. Tested with curl; watched live from an Android phone over Tailscale (WebRTC and MSE).
+- **Own page** (`webcam-server/web/webcams.html`, served by Caddy at `/`; go2rtc's own at `/server`): layouts, names, order and sound choice, kept per browser. Camera
+  names and microphones come from `/run/webcam-server/cameras.json`. Tested in headless Firefox (three cameras and sound at once); all three watched from an Android phone and a Linux computer over Tailscale.
+- **Sound (C615):** `<camera>_sound` is a stream of its own (Opus and AAC), so the picture never restarts for it. A go2rtc source must not contain `{input}`: it is
+  taken for a template and skipped. The built-in camera has no microphone in its USB device; the laptop's own (card PCH) recorded very loud and is not used.
+- **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
 - **NVIDIA 580 (AUR):** loads, `nvidia-smi` and CUDA video decoding work. NVENC doesn't: Arch's ffmpeg wants driver 610 or newer.
@@ -55,6 +60,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 ## Not verified
 
 - **The web page on an iPhone** (Safari, Brave) with the cookie login: the owner has not confirmed it yet.
+- **Sound on a real phone**, above all an iPhone (it only plays sound that a tap started).
 - **The phone's camera goes off** about 5 seconds after the last viewer; and the phone coming back after a new address or a reboot.
 - **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
@@ -66,14 +72,15 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 1. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
 2. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
-3. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
+3. **Sound from the phone camera** (offered): the app sends video only. When it does, let it announce `audio=1` in its mDNS record; the server and the page then offer it.
+4. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
 
 ## Worth discussing with the owner
 
 - Battery: this laptop stays plugged in. Limit charging in the BIOS (Power Management > Primary Battery Charge Configuration).
 - "AC Recovery"/"Wake on AC" in the BIOS, so the server returns after a power cut.
 - Recording or motion detection (Frigate). Never forward ports 1984 or 8554 on the router: Tailscale does remote access.
-- Audio from the cameras' microphones is off on purpose.
+- Sound: everybody with the login can listen in. `SOUND=0` in `server.env` turns it off. A longer password than the present one was advised.
 
 ## Facts
 

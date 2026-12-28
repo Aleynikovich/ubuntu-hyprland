@@ -6,6 +6,8 @@ PartOf=webcam-server.service
 [Service]
 User=webcam
 EnvironmentFile=/etc/webcam-server/server.env
+StateDirectory=webcam-web
+Environment=XDG_DATA_HOME=/var/lib/webcam-web XDG_CONFIG_HOME=/var/lib/webcam-web
 ExecStart=/usr/local/bin/webcam-web
 Restart=always
 RestartSec=5

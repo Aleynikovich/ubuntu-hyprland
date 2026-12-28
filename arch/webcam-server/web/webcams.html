@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Cameras</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23c6a0f6' d='M4 6h11a2 2 0 0 1 2 2v2l4-3v10l-4-3v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'/></svg>">
+<style>
+:root{--accent:#c6a0f6;--bg:#141317;--panel:#211f26;--panel2:#2c2932;--text:#e9e3ee;--dim:#a49dac;--big:72%}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:0;border-radius:999px;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);color:#1b1524}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{display:flex;gap:8px;padding:8px;align-items:center}
+header .space{flex:1}
+.seg{display:flex;background:var(--panel2);border-radius:999px}
+.seg button{background:none}.seg button.on{background:var(--accent)}
+#stage{flex:1;min-height:0;display:grid;gap:8px;padding:0 8px 8px}
+.cam{position:relative;overflow:hidden;border-radius:14px;background:#000;container-type:size;min-height:0;min-width:0}
+.cam.sounding{box-shadow:0 0 0 2px var(--accent)}
+cam-player,cam-player video{display:block;width:100%;height:100%}
+cam-player video{object-fit:var(--fit,contain);transform:var(--turn,none)}
+.cam.side cam-player video{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) var(--turn)}
+.pick{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;background:none;padding:0}
+.still{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--fit,contain);opacity:.55;pointer-events:none}
+.label{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:3px 10px;border-radius:999px;background:#000a;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.label i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a33e;margin-right:7px}
+.live .label i{background:#6fd08c}.paused .label i{background:#888}
+.tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+.tools button{background:#000a;width:40px;padding:0;justify-content:center}
+.tools button.on{background:var(--accent)}
+.cam:not(.big) .tools .bigonly{display:none}
+@media (hover:hover){.tools{opacity:0;transition:opacity .15s}.cam:hover .tools,.tools:focus-within,.tools:has(.on){opacity:1}}
+#empty{margin:auto;color:var(--dim);text-align:center;padding:24px}
+dialog{background:var(--panel);color:inherit;border:0;border-radius:20px;padding:18px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px)}
+dialog::backdrop{background:#000a}
+h2{font-size:17px;margin:18px 0 8px}h2:first-child{margin-top:0}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;flex-wrap:wrap}
+.row>label:first-child,.row>span:first-child{flex:1;min-width:130px}
+.hint{color:var(--dim);font-size:13px;margin:0 0 6px}
+input[type=text],select{background:var(--panel2);border:0;border-radius:10px;min-height:40px;padding:0 10px;min-width:0}
+input[type=range]{accent-color:var(--accent);width:170px}
+input[type=checkbox]{accent-color:var(--accent);width:22px;height:22px}
+input[type=color]{width:52px;height:36px;border:0;background:none;padding:0}
+.camset{background:#0003;border-radius:14px;padding:10px;margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.camset input[type=text]{flex:1 1 100%}
+.camset button{width:40px;padding:0;justify-content:center}
+@media (max-width:640px){header button span{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="seg" id="layouts" role="group" aria-label="Layout">
+    <button data-layout="focus" title="One big, the others small"><svg viewBox="0 0 24 24"><path d="M3 5h12v14H3zM18 5h3v5h-3zM18 14h3v5h-3z"/></svg><span>Focus</span></button>
+    <button data-layout="grid" title="All the same size"><svg viewBox="0 0 24 24"><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 14h7v6H3zM14 14h7v6h-7z"/></svg><span>Grid</span></button>
+    <button data-layout="single" title="Only one"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/></svg><span>Single</span></button>
+  </div>
+  <div class="space"></div>
+  <button id="soundBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg><span id="soundTxt">Sound off</span></button>
+  <button id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
+</header>
+<main id="stage"><p id="empty">Looking for cameras…</p></main>
+<dialog id="soundDlg"><h2>Sound</h2><div id="soundList"></div>
+  <div class="row"><label for="follow">Follow the big camera</label><input type="checkbox" id="follow"></div>
+  <div class="row" id="volRow"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05"></div>
+  <div class="row"><span></span><button data-close>Done</button></div></dialog>
+<dialog id="setDlg"><h2>Look</h2>
+  <div class="row"><label for="share">Size of the big camera</label><input type="range" id="share" min="50" max="88" step="1"></div>
+  <div class="row"><label for="accent">Colour</label><input type="color" id="accent"></div>
+  <div class="row"><label for="eco">Save data: play only the big camera</label><input type="checkbox" id="eco"></div>
+  <h2>Cameras</h2><p class="hint">These settings are remembered on this device only.</p><div id="camSets"></div>
+  <div class="row"><span><a href="/server" style="color:var(--dim)">Server's own page</a></span><button id="reset">Reset</button><button data-close>Done</button></div></dialog>
+<script type="module">
+import {VideoRTC} from '/video-rtc.js';
+const $ = s => document.querySelector(s), KEY = 'webcams';
+const DEF = {layout: 'focus', big: '', order: [], cams: {}, sound: '', follow: false, volume: 1, share: 72, accent: '#c6a0f6', eco: false};
+let st = {...DEF};
+try { st = {...DEF, ...JSON.parse(localStorage.getItem(KEY))}; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+const icon = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; return t.content.firstChild; };
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const wsFor = id => '/api/ws?src=' + encodeURIComponent(id);
+
+class CamPlayer extends VideoRTC {
+  constructor() { super(); this.media = 'video'; this.RECONNECT_TIMEOUT = 4000; }
+  oninit() {
+    super.oninit();
+    Object.assign(this.video, {controls: false, muted: true});
+    this.video.addEventListener('playing', () => this.dispatchEvent(new Event('live')));
+  }
+  stop() { clearTimeout(this.reconnectTID); this.reconnectTID = 0; this.wsURL = ''; if (this.video) this.ondisconnect(); }
+}
+customElements.define('cam-player', CamPlayer);
+// The sound is a stream of its own, so that changing it never interrupts a picture. The element is made once, inside a tap: iPhones
+// only let an element play sound that was started by a tap.
+class CamSound extends CamPlayer {
+  constructor() { super(); this.media = 'audio'; this.background = true; }
+  oninit() { super.oninit(); this.video.muted = false; this.video.volume = st.volume;
+    for (const e of ['playing', 'pause', 'volumechange']) this.video.addEventListener(e, drawSound); }
+}
+customElements.define('cam-sound', CamSound);
+
+let list = [], tiles = new Map(), snd = null, sounding = '';
+const cfg = id => st.cams[id] ??= {};
+const cam = id => list.find(c => c.id === id);
+const title = c => cfg(c.id).name || c.name.replaceAll('_', ' ');
+const ordered = () => [...list].sort((a, b) => { const i = x => { const n = st.order.indexOf(x.id); return n < 0 ? 999 : n; }; return i(a) - i(b); });
+const shown = () => ordered().filter(c => !cfg(c.id).hide);
+const bigId = () => { const s = shown(); return (s.find(c => c.id === st.big) || s[0] || {}).id || ''; };
+
+function makeTile(c) {
+  const player = el('cam-player'), still = el('img', {className: 'still', alt: '', hidden: true}), text = el('span');
+  const pick = el('button', {className: 'pick', onclick: () => { if (st.layout === 'grid') st.layout = 'focus'; setBig(c.id); }});
+  const speak = el('button', {title: 'Sound', onclick: () => setSound(sounding === c.id ? '' : c.id)}, icon('M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6'));
+  const tools = el('div', {className: 'tools'}, speak,
+    el('button', {title: 'Save a picture', className: 'bigonly', onclick: () => snapshot(c)}, icon('M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7')),
+    el('button', {title: 'Full screen', className: 'bigonly', onclick: () => fullscreen(tile)}, icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')));
+  const tile = el('section', {className: 'cam'}, player, still, pick, el('div', {className: 'label'}, el('i'), text), tools);
+  player.addEventListener('live', () => { tile.classList.add('live'); still.hidden = true; });
+  setInterval(() => { // a picture that stands still is not live
+    const t = player.video?.currentTime; tile.classList.toggle('live', !!t && t !== tile.last); tile.last = t; }, 3000);
+  Object.assign(tile, {player, still, text, pick, speak, playing: false});
+  return tile;
+}
+function keepStill(tile, id) { // last picture of a paused camera; if there is none, ask for one
+  const v = tile.player.video;
+  if (v?.videoWidth) { const k = el('canvas', {width: 640, height: 640 * v.videoHeight / v.videoWidth}); k.getContext('2d').drawImage(v, 0, 0, k.width, k.height); tile.still.src = k.toDataURL('image/jpeg', .7); }
+  else if (!tile.still.src) tile.still.src = '/api/frame.jpeg?src=' + encodeURIComponent(id);
+  tile.still.hidden = false;
+}
+function draw() {
+  const vis = shown(), big = bigId(), root = document.documentElement.style, stage = $('#stage');
+  root.setProperty('--accent', st.accent); root.setProperty('--big', st.share + '%');
+  $('#empty').hidden = vis.length > 0;
+  $('#empty').textContent = list.length ? 'All cameras are hidden. Turn one on in Settings.' : 'No camera found.';
+  for (const b of document.querySelectorAll('[data-layout]')) { b.classList.toggle('on', b.dataset.layout === st.layout); b.ariaPressed = b.dataset.layout === st.layout; }
+  for (const [id, t] of tiles) if (!vis.some(c => c.id === id)) { t.player.stop(); t.remove(); tiles.delete(id); }
+  vis.forEach((c, i) => {
+    let t = tiles.get(c.id); if (!t) { t = makeTile(c); tiles.set(c.id, t); stage.append(t); }
+    const o = cfg(c.id), isBig = c.id === big, turn = o.turn || 0;
+    t.classList.toggle('big', isBig || st.layout === 'grid'); t.classList.toggle('side', turn % 180 !== 0); t.classList.toggle('sounding', sounding === c.id);
+    t.style.setProperty('--fit', o.fill ? 'cover' : 'contain');
+    t.style.setProperty('--turn', `rotate(${turn}deg)` + (o.mirror ? ' scaleX(-1)' : ''));
+    t.style.order = isBig && st.layout === 'focus' ? -1 : i;
+    t.hidden = st.layout === 'single' && !isBig;
+    t.text.textContent = title(c); t.pick.ariaLabel = 'Show ' + title(c) + ' big';
+    t.speak.hidden = !c.sound; t.speak.classList.toggle('on', sounding === c.id);
+    const play = isBig || (st.layout !== 'single' && !(st.eco && st.layout === 'focus'));
+    t.classList.toggle('paused', !play);
+    if (play && !t.playing) t.player.src = wsFor(c.id);
+    if (!play && t.playing !== false) { keepStill(t, c.id); t.player.stop(); }
+    if (!play && t.still.hidden && !t.hidden) keepStill(t, c.id);
+    t.playing = play;
+  });
+  arrange(vis.length, big);
+  drawSound();
+}
+function arrange(n, big) {
+  const s = $('#stage'), tall = s.clientHeight > s.clientWidth, others = Math.max(n - 1, 1);
+  for (const [id, t] of tiles) t.style.gridArea = '';
+  s.style.gridTemplateColumns = s.style.gridTemplateRows = '';
+  if (st.layout === 'grid') {
+    const cols = tall ? (n > 4 ? 2 : 1) : Math.ceil(Math.sqrt(n));
+    s.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; s.style.gridAutoRows = 'minmax(0,1fr)';
+  } else if (st.layout === 'single' || n < 2) {
+    s.style.gridTemplateColumns = 'minmax(0,1fr)'; s.style.gridAutoRows = 'minmax(0,1fr)';
+  } else if (tall) {
+    const cols = Math.min(others, 3), rows = Math.ceil(others / cols);
+    s.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; s.style.gridTemplateRows = `minmax(0,${st.share}fr) repeat(${rows},minmax(0,${(100 - st.share) / rows}fr))`;
+    tiles.get(big).style.gridArea = '1 / 1 / 2 / -1';
+  } else {
+    s.style.gridTemplateColumns = `minmax(0,${st.share}fr) minmax(0,${100 - st.share}fr)`; s.style.gridTemplateRows = `repeat(${others},minmax(0,1fr))`;
+    tiles.get(big).style.gridArea = `1 / 1 / ${others + 1} / 2`;
+  }
+}
+function setBig(id) { st.big = id; save(); if (st.follow && sounding && cam(id)?.sound && sounding !== id) setSound(id); draw(); }
+
+function setSound(id) {
+  const c = cam(id);
+  if (snd) snd.stop();
+  sounding = c?.sound ? id : '';
+  if (sounding) {
+    if (!snd) { snd = el('cam-sound'); snd.style.display = 'none'; document.body.append(snd); }
+    snd.video.muted = false; snd.video.play().catch(() => {}); // inside the tap
+    snd.src = wsFor(c.sound); st.sound = id; save();
+  }
+  draw();
+}
+function drawSound() {
+  const c = cam(sounding), v = snd?.video, blocked = c && v.muted, on = c && !v.paused && !v.muted && v.readyState > 2;
+  const any = list.some(x => x.sound);
+  $('#soundBtn').hidden = !any; $('#soundBtn').classList.toggle('on', !!c);
+  $('#soundTxt').textContent = !c ? 'Sound off' : blocked ? 'Tap for sound' : on ? title(c) : 'Connecting…';
+  $('#soundBtn').ariaLabel = 'Sound: ' + $('#soundTxt').textContent;
+}
+function openSound() {
+  if (sounding && snd.video.muted) { snd.video.muted = false; snd.video.play().catch(() => {}); return drawSound(); }
+  const box = $('#soundList'); box.replaceChildren();
+  const add = (id, name, has) => box.append(el('div', {className: 'row'}, el('span', {textContent: name}),
+    has ? el('button', {textContent: sounding === id ? 'On' : 'Listen', className: sounding === id ? 'on' : '', onclick: () => { setSound(id); openSound(); }}) : el('span', {className: 'hint', textContent: 'no microphone'})));
+  for (const c of ordered()) add(c.id, title(c), !!c.sound);
+  box.append(el('div', {className: 'row'}, el('span', {textContent: 'Silence'}), el('button', {textContent: 'Off', className: sounding ? '' : 'on', onclick: () => { setSound(''); openSound(); }})));
+  $('#follow').checked = st.follow; $('#vol').value = st.volume;
+  if (!$('#soundDlg').open) $('#soundDlg').showModal();
+}
+function openSettings() {
+  $('#share').value = st.share; $('#accent').value = st.accent; $('#eco').checked = st.eco;
+  const box = $('#camSets'); box.replaceChildren();
+  const order = ordered();
+  order.forEach((c, i) => {
+    const o = cfg(c.id), change = f => { f(); save(); draw(); };
+    const move = d => () => { const ids = order.map(x => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; change(() => st.order = ids); openSettings(); };
+    const check = (key, text, inv) => el('label', {className: 'row'}, el('input', {type: 'checkbox', checked: inv ? !o[key] : !!o[key], onchange: e => change(() => o[key] = inv ? !e.target.checked : e.target.checked)}), text);
+    const turn = el('select', {ariaLabel: 'Turn', onchange: e => change(() => o.turn = +e.target.value)}, ...[0, 90, 180, 270].map(d => el('option', {value: d, textContent: d ? `Turn ${d}°` : 'Upright', selected: d === (o.turn || 0)})));
+    box.append(el('div', {className: 'camset'},
+      el('input', {type: 'text', value: title(c), placeholder: c.name, ariaLabel: 'Name', maxLength: 40, oninput: e => change(() => o.name = e.target.value.trim())}),
+      check('hide', 'Show', true), check('fill', 'Fill'), check('mirror', 'Mirror'), turn,
+      el('button', {title: 'Earlier', disabled: i === 0, onclick: move(-1)}, icon('M6 15l6-6 6 6')), el('button', {title: 'Later', disabled: i === order.length - 1, onclick: move(1)}, icon('M6 9l6 6 6-6'))));
+  });
+  if (!$('#setDlg').open) $('#setDlg').showModal();
+}
+function snapshot(c) { const d = new Date(), p = n => String(n).padStart(2, '0');
+  el('a', {href: '/api/frame.jpeg?src=' + encodeURIComponent(c.id), download: `${title(c)} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.jpg`}).click(); }
+function fullscreen(tile) {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (tile.requestFullscreen) tile.requestFullscreen().catch(() => {});
+  else tile.player.video.webkitEnterFullscreen?.(); // iPhone
+}
+
+async function refresh() {
+  try {
+    const get = async u => { const r = await fetch(location.origin + u, {cache: 'no-cache'}); if (!r.ok) throw r.status; return r.json(); };
+    const [known, streams] = await Promise.all([get('/cameras.json').catch(() => []), get('/api/streams')]);
+    const used = new Set(known.flatMap(c => [c.id, c.sound]));
+    // Own streams from extra.yaml: whether they have sound is not known, so it can be tried
+    const next = [...known.filter(c => c.id in streams), ...Object.keys(streams).filter(id => !used.has(id)).map(id => ({id, name: id.replaceAll('_', ' '), sound: id}))];
+    if (JSON.stringify(next) !== JSON.stringify(list) || !list.length) { list = next; if (sounding && !cam(sounding)?.sound) setSound(''); draw(); }
+  } catch (e) { if (!list.length) $('#empty').textContent = 'The server does not answer. Trying again…'; }
+}
+$('#layouts').onclick = e => { const b = e.target.closest('button'); if (b) { st.layout = b.dataset.layout; save(); draw(); } };
+$('#soundBtn').onclick = openSound; $('#setBtn').onclick = openSettings;
+$('#follow').onchange = e => { st.follow = e.target.checked; save(); };
+$('#vol').oninput = e => { st.volume = +e.target.value; if (snd) snd.video.volume = st.volume; save(); };
+$('#share').oninput = e => { st.share = +e.target.value; save(); draw(); };
+$('#accent').oninput = e => { st.accent = e.target.value; save(); draw(); };
+$('#eco').onchange = e => { st.eco = e.target.checked; save(); draw(); };
+$('#reset').onclick = () => { st = structuredClone(DEF); save(); draw(); openSettings(); };
+for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); };
+{ const a = new Audio(); a.volume = .5; $('#volRow').hidden = a.volume !== .5; } // iPhones only have the volume buttons
+new ResizeObserver(() => tiles.size && arrange(shown().length, bigId())).observe($('#stage'));
+await refresh(); setInterval(() => document.hidden || refresh(), 15000);
+</script>
+</body>
+</html>

@@ -92,6 +92,7 @@ s_webcam(){
     install -d /usr/local/share; echo "$GO2RTC_COMMIT" > /usr/local/share/go2rtc.commit
   fi
   install -m755 "$W/webcam-server-config" "$W/webcam-web" /usr/local/bin/
+  install -Dm644 "$W/web/webcams.html" /usr/local/share/webcam-web/webcams.html
   install -Dm644 "$W/sysusers.conf" /etc/sysusers.d/webcam-server.conf
   systemd-sysusers /etc/sysusers.d/webcam-server.conf
   install -d "$E"

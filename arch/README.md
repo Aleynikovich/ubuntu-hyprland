@@ -44,7 +44,10 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 
 - Every connected camera, the built-in one included, gets a stream. Cameras can be plugged in and out while it runs. Names stay the same per USB port.
 - The page asks for the login once per browser and remembers it with a cookie (`webcam-web.service`, Caddy). Browsers on iPhones need that: they don't send a login with live video.
-- A camera is on only while someone watches it. Sound is not streamed.
+- The page (`webcam-server/web/webcams.html`) shows one camera big and the others small, all in a grid, or only one. Tap a small one to make it big.
+  Settings: names, order, hiding, turning, mirroring, colour, and playing only the big camera to save data. Each browser remembers its own. go2rtc's own page is at `/server`.
+- A camera is on only while someone watches it. **Sound** (USB cameras with a microphone) is off until you choose a camera under the sound button, and the
+  microphone is only open while someone listens. `SOUND=0` in `/etc/webcam-server/server.env` turns it off for everybody.
 - Other programs (VLC, Home Assistant, Frigate): `rtsp://webcam:<password>@<hostname>.local:8554/<stream name>`.
 - A phone with the [IP Camera app](https://github.com/Aleynikovich/android-ip-camera) on the same network gets a stream by itself within a minute, also after its address changed. To forget it, delete `/var/lib/webcam-server/phones.json` and restart the server.
 - `webcam-server-config --list` shows the cameras and the picture size chosen for each. Limits are in `server.env`; network cameras go in `/etc/webcam-server/extra.yaml`.

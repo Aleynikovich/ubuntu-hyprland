@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 NAMES = "/var/lib/webcam-server/names.json"  # camera (USB port + model) -> stream name, so URLs survive replugging and reboots
+CAMERAS = "/run/webcam-server/cameras.json"  # for the web page: names, and which stream has the sound
 PHONES = "/var/lib/webcam-server/phones.json"  # the app's id -> name and address; a phone that is off keeps its stream
 FFMPEG_FORMAT = {"H264": "h264", "MJPG": "mjpeg", "YUYV": "yuyv422", "NV12": "nv12"}  # v4l2 fourcc -> ffmpeg name, best first
 MAX_W, MAX_H, MAX_FPS = (int(os.environ.get(k) or d) for k, d in (("MAX_WIDTH", 1920), ("MAX_HEIGHT", 1080), ("MAX_FPS", 30)))
@@ -62,6 +63,29 @@ def cameras():
     return found
 
 
+def microphone(path):
+    """go2rtc source for the microphone in the same USB device as this camera, or None. It is only opened while somebody listens."""
+    usb = os.path.dirname(os.path.realpath(f"/sys/class/video4linux/{os.path.basename(os.path.realpath(path))}/device"))
+    if os.environ.get("SOUND") == "0" or not os.path.exists(usb + "/idVendor"):
+        return None
+    for card in sorted(glob.glob("/sys/class/sound/card[0-9]*")):
+        if not os.path.realpath(card + "/device").startswith(usb + "/"):
+            continue
+        try:
+            with open(card + "/id") as f:
+                name = f.read().strip()
+            with open(f"/proc/asound/{os.path.basename(card)}/stream0") as f:
+                capture = f.read().partition("Capture:")[2]
+        except OSError:
+            continue
+        channels, rates = re.search(r"Channels: (\d+)", capture), re.findall(r"\b\d{4,6}\b", " ".join(re.findall(r"Rates: (.*)", capture)))
+        if channels and rates and re.fullmatch(r"\w+", name):
+            layout, rate = "mono" if channels[1] == "1" else "stereo", "48000" if "48000" in rates else rates[-1]
+            # Opus for WebRTC, AAC for browsers that fall back to MP4. No "{input}" here: go2rtc takes such a source for a template and skips it
+            return f"ffmpeg:hw:CARD={name},DEV=0#input=-f alsa -ch_layout {layout} -sample_rate {rate} -i hw:CARD={name},DEV=0#audio=opus#audio=aac"
+    return None
+
+
 def parse_phones(text):
     """avahi-browse -rptk _rtsp._tcp -> {id: {"model", "url"}} for phones with github.com/Aleynikovich/android-ip-camera"""
     found = {}
@@ -79,7 +103,7 @@ def parse_phones(text):
                 or not re.fullmatch(r"/\w{1,20}", txt.get("path", "")) or not address.is_private or not 0 < port < 65536):
             continue
         model = re.sub(r"\\(\d{3})", lambda m: chr(int(m[1]) % 256), part[3])
-        found[txt["id"]] = {"model": model, "url": f"rtsp://{address}:{port}{txt['path']}"}
+        found[txt["id"]] = {"model": model, "url": f"rtsp://{address}:{port}{txt['path']}", "sound": txt.get("audio") == "1"}
     return found
 
 
@@ -132,11 +156,15 @@ def main():
         for pid, p in net.items():
             print(f"{names[pid]}: {p['model']}, phone, {p['url']}")
         return
+    mics = {names[cid]: mic for cid, _, path, _ in cams if (mic := microphone(path))}
     if "--save" in sys.argv:
         with open(NAMES, "w") as f:
             json.dump(known, f, indent=1)
         with open(PHONES, "w") as f:
             json.dump(net, f, indent=1)
+        with open(CAMERAS, "w") as f:
+            json.dump([{"id": names[cid], "name": model, "sound": names[cid] + "_sound" if names[cid] in mics else None} for cid, model, _, _ in cams]
+                      + [{"id": names[pid], "name": p["model"], "sound": names[pid] if p.get("sound") else None} for pid, p in net.items()], f)
     # The same test encode go2rtc uses
     hardware = run("ffmpeg", "-v", "error", "-init_hw_device", "vaapi", "-f", "lavfi", "-i", "testsrc2", "-t", "1",
                    "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-").returncode == 0
@@ -154,6 +182,7 @@ def main():
         "webrtc": {"listen": ":8555"},
         "exec": {"allow_paths": ["ffmpeg"]},
         "streams": {names[cid]: [source(path, mode, hardware)] for cid, _, path, mode in cams}
+        | {name + "_sound": [mic] for name, mic in mics.items()}
         | {names[pid]: [p["url"]] for pid, p in net.items()},
     }
     print(json.dumps(config, indent=2))  # JSON is valid YAML

@@ -1,4 +1,4 @@
-# The web page's front door (webcam-web.service): asks for the login once, then a cookie stands in for it. Browsers on iPhones don't send
+# The web page's front door (webcam-web.service): serves our own page (web/webcams.html), passes the rest to go2rtc, and asks for the login once, then a cookie stands in for it. Browsers on iPhones don't send
 # the login with the live video connection (WebSocket), so with go2rtc alone they ask for it again and again.
 {
 	admin off
@@ -10,6 +10,29 @@
 	header @login Set-Cookie "webcam={$WEB_COOKIE}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
 	@cookie header_regexp Cookie (^|;\s*)webcam={$WEB_COOKIE}(;|$)
 	request_header @cookie Authorization "Basic {$WEB_LOGIN}"
-	# Without either, go2rtc answers 401 and the browser asks
-	reverse_proxy 127.0.0.1:{$API_PORT:1985}
+	@in header Authorization "Basic {$WEB_LOGIN}"
+	handle @in {
+		handle / {
+			root * {$WEB_ROOT:/usr/local/share/webcam-web}
+			rewrite * /webcams.html
+			header Cache-Control no-cache
+			file_server
+		}
+		handle /cameras.json {
+			root * {$WEB_CAMERAS:/run/webcam-server}
+			header Cache-Control no-cache
+			file_server
+		}
+		handle /server { # go2rtc's own page
+			rewrite * /
+			reverse_proxy 127.0.0.1:{$API_PORT:1985}
+		}
+		handle {
+			reverse_proxy 127.0.0.1:{$API_PORT:1985}
+		}
+	}
+	handle {
+		header WWW-Authenticate `Basic realm="Cameras"`
+		respond "Login needed" 401
+	}
 }
