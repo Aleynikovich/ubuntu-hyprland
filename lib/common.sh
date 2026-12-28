@@ -54,8 +54,8 @@ protected_fingerprint(){
     printf 'unit %s active=%s enabled=%s def=%s\n' "$u" "$(systemctl is-active "$u" 2>/dev/null)" \
       "$(systemctl is-enabled "$u" 2>/dev/null)" "$(systemctl cat "$u" 2>/dev/null | sha256sum | cut -c1-16)"
   done
-  for p in $PROTECTED_PACKAGES; do
-    printf 'pkg %s %s\n' "$p" "$(dpkg-query -W -f='${Version} ${db:Status-Abbrev}' "$p" 2>/dev/null || echo absent)"
+  for p in $PROTECTED_PACKAGES; do   # "hi" (held) counts as "ii": update.sh holds these packages itself while it upgrades
+    printf 'pkg %s %s\n' "$p" "$({ dpkg-query -W -f='${Version} ${db:Status-Abbrev}' "$p" 2>/dev/null || echo absent; } | sed 's/ hi / ii /')"
   done
   for f in $PROTECTED_PATHS; do
     printf 'path %s %s\n' "$f" "$(stat -c '%U:%G %a %F' "$f" 2>/dev/null || echo absent)"
