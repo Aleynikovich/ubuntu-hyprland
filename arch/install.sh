@@ -33,12 +33,12 @@ pac(){ # install packages, leaving out names the repos don't have (one renamed p
   [ ${#have[@]} -eq 0 ] || pacman -S --needed --noconfirm "${have[@]}"
 }
 
-aur(){ # aur <pkgbase> <package>...: build as the user, install as root. Repo dependencies must be installed already.
+aur(){ # aur <pkgbase> <package>...: build as the user (-C: without leftovers of an earlier build), install as root. Repo dependencies must be installed already.
   local base=$1 dir="$UH/.cache/xps-setup/aur/$1" p f files=(); shift
   as_user mkdir -p "${dir%/*}"
   if [ -d "$dir/.git" ]; then as_user git -C "$dir" pull -q --ff-only
   else as_user git clone -q "https://aur.archlinux.org/$base.git" "$dir"; fi
-  as_user bash -c 'cd "$1" && makepkg -f --noconfirm' _ "$dir"
+  as_user bash -c 'cd "$1" && makepkg -Cf --noconfirm' _ "$dir"
   while read -r f; do
     for p; do [[ ${f##*/} =~ ^$p-[^-]+-[^-]+-[^-]+$ ]] && files+=("$f"); done
   done < <(as_user bash -c 'cd "$1" && makepkg --packagelist' _ "$dir")
@@ -100,7 +100,8 @@ s_webcam(){
   [ -e "$E/extra.yaml" ] || install -m640 -g webcam "$W/extra.yaml" "$E/extra.yaml"
   install -m644 "$W/webcam-server.service" "$W/webcam-rescan.service" /etc/systemd/system/
   install -m644 "$W/99-webcam-server.rules" /etc/udev/rules.d/
-  # http://<hostname>.local from other machines
+  # http://<hostname>.local from other machines, and .local names (this one, network cameras) from here
+  grep -qE '^hosts:.*mdns' /etc/nsswitch.conf || sed -i -E '/^hosts:/ s/ (resolve|files|dns)( |$)/ mdns_minimal [NOTFOUND=return] \1\2/' /etc/nsswitch.conf
   systemctl daemon-reload; udevadm control --reload
   systemctl enable --now avahi-daemon.service
   systemctl enable webcam-server.service; systemctl restart webcam-server.service
@@ -110,6 +111,11 @@ s_power(){ # a server stays awake: lid, idle and the power menu never suspend it
   install -d /etc/systemd/logind.conf.d
   printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\nIdleAction=ignore\n' > /etc/systemd/logind.conf.d/10-webcam-server.conf
   systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+}
+
+s_tpm(){ # systemd's TPM measurements must start in a systemd initramfs; with mkinitcpio's udev one these units fail at every boot
+  if grep -qE '^HOOKS=.*[( ]systemd[ )]' /etc/mkinitcpio.conf; then echo "systemd initramfs: nothing to do"; return; fi
+  systemctl mask systemd-tpm2-setup-early.service systemd-pcrproduct.service systemd-pcrlogin@.service
 }
 
 s_network(){ # the shell's Wi-Fi/network panels need NetworkManager. Everything takes effect at the reboot: this run keeps its connection
@@ -162,11 +168,17 @@ EOD
 s_yay(){ aur yay-bin yay-bin; }   # updates (AUR included): arch/update.sh
 
 s_nvidia(){ # GTX 1050 (Pascal): dropped from Arch's own driver at 590, so the 580 branch from the AUR
-  local b hdr=() gpus status; gpus=$(lspci -nn)
+  local b p old=() hdr=() gpus status; gpus=$(lspci -nn)
   if ! grep -qiE '10de:1c(8[cdf]|9[0126])' <<<"$gpus"; then warn "no GTX 1050 found; NVIDIA driver skipped"; return; fi
   for b in /usr/lib/modules/*/pkgbase; do hdr+=("$(cat "$b")-headers"); done   # DKMS builds against every installed kernel
-  pac dkms "${hdr[@]}" libglvnd egl-wayland egl-wayland2 egl-gbm egl-x11 nvidia-prime
+  pac dkms "${hdr[@]}" libglvnd egl-wayland egl-wayland2 egl-gbm egl-x11
+  # Arch's nvidia-utils (current branch, no GTX 1050) conflicts with the 580 one, and nvidia-prime pulls it in unless 580 is there first
+  if pacman -Qq | grep -x nvidia-utils >/dev/null; then
+    for p in nvidia-prime nvidia-utils; do if pacman -Qq | grep -x "$p" >/dev/null; then old+=("$p"); fi; done
+    pacman -R --noconfirm "${old[@]}"
+  fi
   aur nvidia-580xx-utils nvidia-580xx-utils nvidia-580xx-dkms
+  pac nvidia-prime
   status=$(dkms status); echo "$status"
   grep -q '^nvidia.*installed' <<<"$status" || die "the NVIDIA module did not build (log under /var/lib/dkms/nvidia)"
   # nouveau can't reclock this GPU; keep it out of the initramfs too
@@ -230,6 +242,7 @@ main(){
   run s_claude   'Claude Code'
   run s_webcam   'Webcam server'
   run s_power    'Stay awake with the lid closed'
+  run s_tpm      'TPM measurements'
   run s_network  'NetworkManager'
   if [ "${SSH:-0}" = 1 ]; then run s_ssh 'SSH server'; fi
   run s_packages 'Desktop packages'

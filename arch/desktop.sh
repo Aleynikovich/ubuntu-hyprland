@@ -61,7 +61,15 @@ sed -i 's/\[100\]/[$alpha]/g' "$Q/terminal/sequences.txt"
 
 step "Shell: this repo's sidebar, workspaces and music-reactive bar"
 "$BASH" "$REPO/templates/quickshell-ii/install.sh"
-"$BASH" "$REPO/bar/install_bar.sh"
+# Its updates button and pc-update are for apt and would run the Ubuntu laptop's maintenance/update.sh: keep the dots' own versions
+for f in services/Updates.qml modules/ii/bar/UtilButtons.qml; do install -m644 "$DOTS/dots/.config/quickshell/ii/$f" "$C/quickshell/ii/$f"; done
+ln -sfn "$REPO/arch/update.sh" ~/.local/bin/pc-update
+# The repo's shader also carries GLSL 330/440, which Mesa refuses to link with Qt's own vertex shader (made for 150 at most): the bar
+# then isn't drawn. Same shader, built with the versions Qt Quick uses; install_bar.sh takes it from its own folder.
+bt=$(mktemp -d); at_exit 'rm -rf "$bt"'
+cp -r "$REPO/bar/." "$bt/"
+/usr/lib/qt6/bin/qsb --qt6 -o "$bt/shaders/bar_morph.frag.qsb" "$bt/shaders/bar_morph.frag"
+"$BASH" "$bt/install_bar.sh"
 "$BASH" "$REPO/bar/fix_activewindow.sh"
 CJ=$C/illogical-impulse/config.json   # the shell fills in every key that is missing here
 if [ ! -e "$CJ" ]; then

@@ -4,7 +4,7 @@
 
 Turns a fresh Arch install on a Dell XPS 15 9560 (7th gen Intel, GTX 1050, 4K touchscreen) into a webcam server with the same Hyprland desktop as the Ubuntu laptop.
 
-**Status (2026-12-28): not yet run on the real machine.** Claude Code and the webcam server are installed first, so the rest can be finished on the laptop itself.
+**Status (2026-12-28): installed and working on the real machine**, with its built-in camera. Not tested yet: external cameras. [CLAUDE.md](CLAUDE.md) has the details.
 
 ## Install
 
@@ -69,5 +69,7 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 
 - Webcam server: `sudo systemctl disable --now webcam-server`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.service`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config}`.
 - Sleep: `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target`, delete `/etc/systemd/logind.conf.d/10-webcam-server.conf`.
-- NVIDIA: `sudo pacman -Rns nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
+- NVIDIA: `sudo pacman -Rns nvidia-prime nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
+- TPM measurement units: `sudo systemctl unmask systemd-tpm2-setup-early.service systemd-pcrproduct.service systemd-pcrlogin@.service`.
+- `.local` names on this machine: remove `mdns_minimal [NOTFOUND=return]` from `/etc/nsswitch.conf`.
 - Desktop: delete the folders listed in `~/src/hypr/dots-installed.txt` and `~/.local/opt/hyprland`; `sudo systemctl disable sddm`.

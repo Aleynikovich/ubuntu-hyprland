@@ -23,6 +23,7 @@ qt6-multimedia
 qt6-positioning
 qt6-quicktimeline
 qt6-sensors
+qt6-shadertools
 qt6-svg
 qt6-translations
 qt6-virtualkeyboard
