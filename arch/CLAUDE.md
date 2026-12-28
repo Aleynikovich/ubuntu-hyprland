@@ -48,7 +48,8 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 - **Left alone for days** (`s_unattended`, 2026-12-29): `webcam-health.timer` repairs a hung server, lost Wi-Fi, stuck Tailscale and vanished USB cameras
   (`journalctl -t webcam-health`). Repairs simulated; the USB reset was run for real (`webcam-health --usb-reset`). Watchdog iTCO in use, `intel_oc_wdt` blacklisted.
   After a restart everything, also the sound server for talking, was up before anybody logged in. The owner watches over mobile data without Wi-Fi.
-- **Autologin** is on (`AUTOLOGIN=1`; a re-run of the installer without it turns it off). The desktop then opens `~/.local/bin/claude-cats`, which resumes the
+- **Autologin** is on (`AUTOLOGIN=1`; a re-run of the installer without it turns it off), with SDDM on `kwin_wayland`: its X server crashed on the switch to the desktop and
+  took the session with it. Tested with a restart; the shell locks the screen at startup (`lock.launchOnStartup`, set by hand). The desktop then opens `~/.local/bin/claude-cats`, which resumes the
   owner's Claude conversation (local file, not in the repo).
 - **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.

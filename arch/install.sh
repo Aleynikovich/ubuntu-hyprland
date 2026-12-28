@@ -180,7 +180,23 @@ Type=Application
 DesktopNames=Hyprland
 EOD
   install -d /etc/sddm.conf.d
-  if [ "${AUTOLOGIN:-0}" = 1 ]; then printf '[Autologin]\nUser=%s\nSession=hyprland-ii\n' "$U" > /etc/sddm.conf.d/hyprland-ii-autologin.conf
+  if [ "${AUTOLOGIN:-0}" = 1 ]; then
+    # Not SDDM's default X server: it starts that also for an automatic login, and when it crashes on the switch to the desktop (seen
+    # 2026-12-29, segfault in RRTellChanged) SDDM ends the new session. Relogin: a desktop that ended comes back
+    pac kwin layer-shell-qt
+    cat > /etc/sddm.conf.d/hyprland-ii-autologin.conf <<EOD
+[General]
+DisplayServer=wayland
+GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+
+[Wayland]
+CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
+
+[Autologin]
+User=$U
+Session=hyprland-ii
+Relogin=true
+EOD
   else rm -f /etc/sddm.conf.d/hyprland-ii-autologin.conf; fi
   # Preselect this session (SDDM remembers the last one; Arch's plain "Hyprland" entry lacks the wrapper)
   [ -s /var/lib/sddm/state.conf ] || { install -d -o sddm -g sddm /var/lib/sddm
