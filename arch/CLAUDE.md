@@ -9,31 +9,6 @@ Goal: a webcam server first; the desktop should look and feel like the Ubuntu la
 **Installed and checked on this machine on 2026-12-28:** every installer step passes, no failed units, desktop, NVIDIA driver and webcam
 server work. What is still untested is listed below. Put each fix in `arch/` as well as on the system, and test before saying it works.
 
-## Do now: connect the phone camera (delete this section when it works)
-
-The owner's Galaxy Note 20 Ultra runs their IP Camera app and announces itself on the home network without a password. The server's side
-is in this repo but not installed or tested here yet. No need for the whole installer:
-
-```bash
-cd ~/src/ubuntu-hyprland && git pull --ff-only && cd arch/webcam-server
-sudo install -m755 webcam-server-config /usr/local/bin/
-sudo install -m644 webcam-network.service webcam-network.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now webcam-network.timer
-sudo systemctl restart webcam-server
-```
-
-Then check, in this order:
-
-1. `avahi-browse -rptk _rtsp._tcp` shows a line starting with `=`, with `app=dev.aley.ipcamera` and the phone's address. Nothing there: is the app's
-   server on (a notification says so; after a phone reboot it needs one tap), are both on the same network, does ufw let mDNS in (UDP 5353)?
-2. `sudo webcam-server-config --list` shows the phone, expected as `galaxy_note20_ultra_5g`. It must also be in `/var/lib/webcam-server/phones.json`: that
-   is written by the service as user `webcam`. If only root finds the phone, that user can't reach avahi over D-Bus.
-3. `ffprobe rtsp://<phone>:8554/cam`: H.264, 1920x1080. Then watch the stream on the web page; the phone's camera must go off about 5 seconds after
-   the last viewer.
-4. `systemctl list-timers webcam-network.timer` runs every minute, and `journalctl -u webcam-server` shows no restart each time.
-
-Fix what fails here in `arch/`, move the results to "Verified" below, and commit.
-
 ## Check first
 
 ```bash
@@ -53,7 +28,13 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   and coming back when the camera's driver is unbound and bound. 1280x720; 30 fps in good light, 10-15 in a dim room (the camera
   lengthens its exposure; not a fault). About 8-11 Mbit/s per stream. The camera sits below the screen and sees mostly keyboard.
 - **USB camera (Logitech C615):** added by itself when plugged in, 1920x1080 MJPG. Recorded with ffmpeg together with the built-in one, both
-  encoded on the Intel GPU, without USB bandwidth trouble (15 fps in a dim room: `exposure_dynamic_framerate`). Not yet watched through go2rtc.
+  encoded on the Intel GPU, without USB bandwidth trouble (15 fps in a dim room: `exposure_dynamic_framerate`). Streams through go2rtc
+  together with the other cameras. After half an hour it fell off the bus (`error -71`, port 1-2) until it was plugged in again: if that repeats, suspect
+  the port, the cable or the camera.
+- **Phone camera (Note 20 Ultra, the owner's IP Camera app, own private repo `android-ip-camera`):** found by itself over mDNS, saved by the service
+  user, streams 1920x1080 at about 4 Mbit/s and 17 fps in a dim room. `webcam-network.timer` causes no restarts. No password on the phone's stream, by choice.
+- **Web page login:** Caddy (`webcam-web.service`, port 1984) in front of go2rtc (now 127.0.0.1:1985) turns the login into a cookie, because browsers on
+  iPhones don't send a login with a WebSocket. Tested with curl; watched live from an Android phone over Tailscale (WebRTC and MSE).
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
 - **NVIDIA 580 (AUR):** loads, `nvidia-smi` and CUDA video decoding work. NVENC doesn't: Arch's ffmpeg wants driver 610 or newer.
@@ -73,8 +54,8 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Not verified
 
-- **The web page from another device** (home network and Tailscale), and WebRTC (live view in the browser). Checks run on this machine
-  itself bypass the firewall: only another device proves access.
+- **The web page on an iPhone** (Safari, Brave) with the cookie login: the owner has not confirmed it yet.
+- **The phone's camera goes off** about 5 seconds after the last viewer; and the phone coming back after a new address or a reboot.
 - **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
 - **`prime-run <app>`** with a real application. Reports for this model describe hangs on `lspci` while the GPU is powered off, so
@@ -83,13 +64,9 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Next (agreed or planned with the owner, 2026-12-28)
 
-1. **Android app for a Galaxy Note 20 Ultra 5G**: exists, in its own private repo (`Aleynikovich/android-ip-camera`). 1080p at 30 fps and about
-   5 Mbit/s over Wi-Fi, measured from another PC. It announces itself (mDNS, no password: the owner wants no setup), and `webcam-network.timer`
-   adds it here. **Not tested on this machine:** `systemctl start webcam-network; webcam-server-config --list`, then watch it on the web page.
-2. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
-3. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
-4. **Open the web page from the phone** at home and over Tailscale: not confirmed yet.
-5. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
+1. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
+2. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
+3. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
 
 ## Worth discussing with the owner
 
@@ -101,7 +78,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 ## Facts
 
 - go2rtc is built from a pinned commit (`GO2RTC_COMMIT` in `install.sh`), because Microsoft Defender flagged the prebuilt binary (probably a false alarm).
-- Web page: port 1984, RTSP 8554, WebRTC 8555 (go2rtc). A camera is only opened while someone watches it.
+- Web page: port 1984 (Caddy; go2rtc behind it on 127.0.0.1:1985), RTSP 8554, WebRTC 8555 (go2rtc). A camera is only opened while someone watches it.
 - Login: `/etc/webcam-server/server.env` (root only). Don't print the password into logs or commit it.
 - Own streams or network cameras: `/etc/webcam-server/extra.yaml`. The file in `/run` is generated at every start.
 - Sleep is masked and the lid is ignored on purpose.

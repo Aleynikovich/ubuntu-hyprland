@@ -1,0 +1,21 @@
+[Unit]
+Description=Web page of the webcam server: login with a cookie, in front of go2rtc
+After=network.target webcam-server.service
+PartOf=webcam-server.service
+
+[Service]
+User=webcam
+EnvironmentFile=/etc/webcam-server/server.env
+ExecStart=/usr/local/bin/webcam-web
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

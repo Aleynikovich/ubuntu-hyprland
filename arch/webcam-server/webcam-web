@@ -1,0 +1,9 @@
+#!/bin/sh
+# Started by webcam-web.service, with server.env in the environment. A new password makes the old cookies worthless.
+WEB_LOGIN=$(printf '%s:%s' "${WEBCAM_USER:-webcam}" "$WEBCAM_PASSWORD" | base64 -w0)
+WEB_COOKIE=$(cat /etc/machine-id - <<EOF | sha256sum | cut -c1-64
+$WEB_LOGIN
+EOF
+)
+export WEB_LOGIN WEB_COOKIE
+exec caddy run --adapter caddyfile --config "${1:-/etc/webcam-server/Caddyfile}"

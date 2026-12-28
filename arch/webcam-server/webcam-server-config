@@ -146,7 +146,7 @@ def main():
         # Only what a camera server needs: no config editor, no shell sources
         "app": {"modules": ["api", "ws", "http", "rtsp", "webrtc", "mp4", "hls", "mjpeg", "exec", "ffmpeg"]},
         "api": {
-            "listen": ":1984", "username": user, "password": "${WEBCAM_PASSWORD}", "local_auth": True,
+            "listen": "127.0.0.1:1985", "username": user, "password": "${WEBCAM_PASSWORD}", "local_auth": True,
             "allow_paths": ["/", "/api", "/api/ws", "/api/streams", "/api/webrtc", "/api/frame.jpeg", "/api/stream.mjpeg",
                             "/api/frame.mp4", "/api/stream.mp4", "/api/stream.m3u8", "/api/hls/playlist.m3u8",
                             "/api/hls/segment.ts", "/api/hls/init.mp4", "/api/hls/segment.m4s"]},

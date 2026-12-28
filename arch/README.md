@@ -43,6 +43,7 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 ```
 
 - Every connected camera, the built-in one included, gets a stream. Cameras can be plugged in and out while it runs. Names stay the same per USB port.
+- The page asks for the login once per browser and remembers it with a cookie (`webcam-web.service`, Caddy). Browsers on iPhones need that: they don't send a login with live video.
 - A camera is on only while someone watches it. Sound is not streamed.
 - Other programs (VLC, Home Assistant, Frigate): `rtsp://webcam:<password>@<hostname>.local:8554/<stream name>`.
 - A phone with the [IP Camera app](https://github.com/Aleynikovich/android-ip-camera) on the same network gets a stream by itself within a minute, also after its address changed. To forget it, delete `/var/lib/webcam-server/phones.json` and restart the server.
@@ -70,7 +71,7 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 
 ## Rollback
 
-- Webcam server: `sudo systemctl disable --now webcam-server webcam-network.timer`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.{service,timer}`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config}`.
+- Webcam server: `sudo systemctl disable --now webcam-web webcam-server webcam-network.timer`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.{service,timer}`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config,webcam-web}`.
 - Sleep: `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target`, delete `/etc/systemd/logind.conf.d/10-webcam-server.conf`.
 - NVIDIA: `sudo pacman -Rns nvidia-prime nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
 - Firewall: `sudo ufw status numbered`, then `sudo ufw delete <number>`.
