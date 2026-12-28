@@ -15,11 +15,24 @@ QS="${QS_DIR:-$HOME/.config/quickshell/ii}"
 # Replaced upstream files are saved once as *.orig before the copy. bar/Workspaces.qml: every app on a workspace gets its icon
 # (the workspace grows by one icon per distinct app) instead of only the biggest window's. regionSelector/RegionSelector.qml: the
 # screenshot/region selector opens on the monitor under the cursor, not on every monitor.
-for f in modules/ii/bar/Workspaces.qml modules/ii/regionSelector/RegionSelector.qml services/Network.qml services/BluetoothStatus.qml modules/ii/sidebarRight/bluetoothDevices/BluetoothDeviceItem.qml modules/ii/sidebarRight/calendar/CalendarWidget.qml modules/ii/sidebarRight/calendar/CalendarDayButton.qml; do
+for f in modules/ii/bar/Workspaces.qml modules/ii/regionSelector/RegionSelector.qml services/Network.qml services/BluetoothStatus.qml services/Updates.qml modules/ii/sidebarRight/bluetoothDevices/BluetoothDeviceItem.qml modules/ii/sidebarRight/calendar/CalendarWidget.qml modules/ii/sidebarRight/calendar/CalendarDayButton.qml; do
   [ -e "$QS/$f" ] && [ ! -e "$QS/$f.orig" ] && cp -p "$QS/$f" "$QS/$f.orig"
 done
 cp -r "$HERE/modules" "$QS/"
 cp -r "$HERE/services" "$QS/"   # Network.qml (non-blocking Wi-Fi scan, debounced status), BluetoothStatus.qml (settled device list), LiteMode.qml
+# Updates button (bar/UpdatesButton.qml, services/Updates.qml, bin/pc-update): last in the bar's row of utility buttons.
+# pc-update is linked, not copied: it finds maintenance/update.sh through the link.
+mkdir -p "$HOME/.local/bin"; ln -sfn "$(cd "$HERE/../.." && pwd)/bin/pc-update" "$HOME/.local/bin/pc-update"
+python3 - "$QS/modules/ii/bar/UtilButtons.qml" <<'PY'
+import sys, os
+p = sys.argv[1]; s = open(p).read()
+if "UpdatesButton" not in s:
+    end = "        }\n    }\n}\n"
+    assert s.endswith(end), "UtilButtons.qml: end of the button row not found (the shell was updated?)"
+    if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
+    open(p, "w").write(s[:-len("    }\n}\n")] + "\n        UpdatesButton {\n            Layout.alignment: Qt.AlignVCenter\n        }\n    }\n}\n")
+    print("UtilButtons.qml patched: updates button")
+PY
 # LiteMode is a singleton, created on first use: start it with the shell so it works without any panel referencing it.
 python3 - "$QS/shell.qml" <<'PY'
 import sys, os

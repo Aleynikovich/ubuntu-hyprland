@@ -220,7 +220,7 @@ summarize(){
   n_rm=$(awk -F'\t' '$1 == "remove"' "$TMP/plan" | wc -l)
   step "Plan: $n_up upgrade(s), $n_new new, $n_rm removal(s)"
   awk '/deferred due to phasing/ { f = 1; print; next } f && /^ / { print; next } { f = 0 }' "$TMP/sim"
-  BLOCK=0
+  BLOCK=0; ASK_REMOVALS=0
   show(){ # title regex-on-name
     local t=$1 re=$2 rows
     rows=$(awk -F'\t' -v re="$re" '$2 ~ re { printf "  %-8s %-45s %s -> %s\n", $1, $3, ($4 == "" ? "-" : $4), ($5 == "" ? "-" : $5) }' "$TMP/plan")
@@ -262,6 +262,7 @@ summarize(){
     printf '\n%s%s package(s) would be REMOVED:%s\n' "$c_err" "$n_rm" "$c_off"
     awk -F'\t' '$1 == "remove" { print "  " $3 " " $4 }' "$TMP/plan"
     if [ "$ALLOW_REMOVALS" = 1 ]; then warn "Removals allowed by --allow-removals."
+    elif [ "$MODE" = full ] && [ "${ASSUME_YES:-0}" != 1 ] && [ -t 0 ]; then ASK_REMOVALS=$n_rm   # asked after the whole plan is shown
     else printf '%sBLOCKER: removals are refused by default (review, then --allow-removals).%s\n' "$c_err" "$c_off"; BLOCK=1; fi
   fi
   local holds; holds=$(apt-mark showhold 2>/dev/null || true)
@@ -570,6 +571,11 @@ if [ "$MODE" = check ]; then
 fi
 
 [ "$BLOCK" = 0 ] || die "Blockers above; nothing changed."
+if [ "$ASK_REMOVALS" -gt 0 ]; then
+  echo "This upgrade REMOVES $ASK_REMOVALS package(s):"; awk -F'\t' '$1 == "remove" { print "  " $3 " " $4 }' "$TMP/plan"
+  confirm "Allow these removals?" || die "Aborted; nothing changed."
+  ALLOW_REMOVALS=1   # the plan is re-simulated before upgrading and must still be this one
+fi
 FAIL=0   # a pre-existing problem found above is re-checked after the upgrade
 if ! [ -s "$TMP/plan" ]; then
   ok "Nothing to upgrade."

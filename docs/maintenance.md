@@ -45,6 +45,8 @@ Bump with `maintenance/bump.sh <component> [new-tag]` (e.g. `maintenance/bump.sh
 
 ### The system (apt)
 
+Three ways in, all the same script: type `pc-update`, click the bar's updates button, or press **Update now** on its notification. `bin/pc-update` (linked into `~/.local/bin`) runs `maintenance/update.sh` with any options you give it, then sends a notification with the result (finished, restart needed, failed, or do not restart) and refreshes the bar. The button (`templates/quickshell-ii/`: `bar/UpdatesButton.qml`, `services/Updates.qml`) shows the number of updates and is hidden when there are none; hover lists the kernel, driver, apps and removals, right-click checks again. The shell checks 20 s after it starts and then every `updates.checkInterval` minutes, from apt's cached lists. The notification comes at most once per 20 hours, and only if the pending updates changed (`pc-update --notify --force` shows it now).
+
 `maintenance/update.sh` wraps `apt full-upgrade`:
 
 ```bash
@@ -53,7 +55,7 @@ maintenance/update.sh             # check, confirm, snapshot, upgrade, verify
 maintenance/update.sh --post      # verify only, e.g. after unattended-upgrades (before rebooting)
 ```
 
-- **Before:** the plan is grouped into kernel/boot chain, NVIDIA, session plumbing, and the system libraries the `~/.local/opt/hyprland` build links against (found with `ldd` over every ELF there, cached in `~/src/hypr/update/`), with the components that use them. Removals and anything in `PROTECTED_PACKAGES` are refused (`--allow-removals`, `--allow-protected`); during the real run the protected packages are held and the plan is re-simulated right before upgrading.
+- **Before:** the plan is grouped into kernel/boot chain, NVIDIA, session plumbing, and the system libraries the `~/.local/opt/hyprland` build links against (found with `ldd` over every ELF there, cached in `~/src/hypr/update/`), with the components that use them. Removals and anything in `PROTECTED_PACKAGES` are refused (`--allow-removals`, `--allow-protected`; in a terminal, removals are listed and asked about instead); during the real run the protected packages are held and the plan is re-simulated right before upgrading.
 - **Snapshot:** `~/src/hypr/update/<timestamp>/` keeps all installed versions, holds, the plan and a `downgrade.sh` with the exact old versions (`downgrade-availability.txt` says which ones can still be downloaded); `/etc` is committed to etckeeper before and after.
 - **After:** (a) every ELF under the prefix still resolves its libraries (Qt's optional plugins that never resolved are a recorded baseline; `--rebaseline` accepts the current state); (b) the newest kernel has an NVIDIA module matching the userspace driver and an initrd; the files the default `limine.conf` entry points to are that kernel (BLAKE2b-verified when hashed) and its cmdline has `s2idle`/`resume=`/`resume_offset=` (and the EDID pin); the fallback entry's kernel still has its modules; if any of this fails it prints **DO NOT REBOOT** with the fix; (c) the protected state is unchanged; (d) the phase 90/95 settings survived; (e) which prefix components link against upgraded libraries. Library updates within 24.04 keep the ABI: log out and back in. Rebuild a component (`maintenance/bump.sh <component>`) only if (a) fails or it misbehaves.
 - After an NVIDIA driver upgrade, **reboot** rather than logging out: until then the new userspace libraries don't match the loaded kernel module.
