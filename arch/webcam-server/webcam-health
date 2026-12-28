@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Caretaker for a webcam server nobody is near (webcam-health.timer, every minute, as root). Repairs only what has been broken for
+minutes, the gentlest way first, and says what it did in the journal: journalctl -t webcam-health. By hand: webcam-health --usb-reset"""
+import base64, glob, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+
+STATE = "/var/lib/webcam-health/state.json"
+USB = "/sys/bus/pci/drivers/xhci_hcd/"
+
+
+def run(*cmd, timeout=60):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.CompletedProcess(cmd, 1, "", "")
+
+
+class Machine:
+    """What can be seen and done here. The tests replace it."""
+
+    def now(self):
+        return time.time()
+
+    def uptime(self):
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+
+    def web(self):
+        """Caddy answers, and go2rtc behind it."""
+        login = f"{os.environ.get('WEBCAM_USER') or 'webcam'}:{os.environ.get('WEBCAM_PASSWORD', '')}"
+        request = urllib.request.Request("http://127.0.0.1:1984/api/streams", headers={"Authorization": "Basic " + base64.b64encode(login.encode()).decode()})
+        try:
+            return bool(json.load(urllib.request.urlopen(request, timeout=10)))
+        except (OSError, ValueError):
+            return False
+
+    def gateway(self):
+        route = re.search(r"^default via (\S+)", run("ip", "-4", "route").stdout, re.M)
+        return bool(route) and run("ping", "-c", "2", "-W", "3", route[1]).returncode == 0
+
+    def internet(self):
+        return any(run("ping", "-c", "1", "-W", "3", host).returncode == 0 for host in ("1.1.1.1", "9.9.9.9"))
+
+    def tailscale(self):
+        """None: not in use."""
+        try:
+            status = json.loads(run("tailscale", "status", "--json").stdout)
+        except ValueError:
+            return None if run("systemctl", "is-enabled", "-q", "tailscaled").returncode else False
+        return None if status["BackendState"] in ("NeedsLogin", "Stopped") else status["BackendState"] == "Running" and status["Self"]["Online"]
+
+    def cameras(self):
+        """USB cameras on this computer's own controller, as vendor:product."""
+        found = set()
+        for link in glob.glob("/sys/class/video4linux/video*/device"):
+            device = os.path.dirname(os.path.realpath(link))
+            try:
+                with open(device + "/idVendor") as v, open(device + "/idProduct") as p:
+                    found.add(f"{v.read().strip()}:{p.read().strip()}")
+            except OSError:
+                pass
+        return sorted(found)
+
+    def restart(self, *units):
+        run("systemctl", "restart", *units, timeout=120)
+
+    def reload_wifi(self):
+        drivers = {os.path.basename(os.path.realpath(d)) for d in glob.glob("/sys/class/net/wl*/device/driver")} or {"ath10k_pci"}
+        for driver in drivers:
+            run("modprobe", "-r", driver)
+            time.sleep(2)
+            run("modprobe", driver)
+        time.sleep(3)
+        self.restart("NetworkManager")
+
+    def reset_usb(self):
+        """Like pulling out every USB plug and putting it back."""
+        for path in glob.glob(USB + "0000:*"):
+            address = os.path.basename(path)
+            with open(USB + "unbind", "w") as f:
+                f.write(address)
+            for _ in range(5):
+                time.sleep(2)
+                try:
+                    with open(USB + "bind", "w") as f:
+                        f.write(address)
+                    break
+                except OSError:
+                    pass
+
+    def reboot(self):
+        run("systemctl", "reboot")
+
+    def log(self, text):
+        print(text, flush=True)
+
+
+def check(m, s):
+    """One round. s: what is remembered between rounds, {name: number of bad minutes}, times and cameras."""
+    now = m.now()
+
+    def bad(name, ok):
+        """Minutes in a row that this was broken."""
+        before = s.get(name, 0)
+        s[name] = 0 if ok else before + 1
+        if ok and before >= 3:
+            m.log(f"{name}: works again after {before} minutes")
+        return s[name]
+
+    def once_in(name, minutes):
+        if now - s.get("at_" + name, 0) < minutes * 60:
+            return False
+        s["at_" + name] = now
+        return True
+
+    if bad("web page", m.web()) >= 3 and once_in("web", 5):
+        m.log("the web page or go2rtc has not answered for 3 minutes: restarting them")
+        m.restart("webcam-server", "webcam-web")
+
+    # The router may be the one that is off: nothing here helps then, so the steps get rarer
+    away = bad("home network", m.gateway())
+    if away == 0:
+        s["network_seen"] = now
+        if bad("Tailscale", m.tailscale() is not False or not m.internet()) >= 5 and once_in("tailscale", 15):
+            m.log("Tailscale has been offline for 5 minutes while the internet works: restarting it")
+            m.restart("tailscaled")
+    elif away == 5 or away % 60 == 0:
+        m.log(f"no home network for {away} minutes: restarting NetworkManager")
+        m.restart("NetworkManager")
+    elif away == 12:
+        m.log("no home network for 12 minutes: reloading the Wi-Fi driver")
+        m.reload_wifi()
+    elif away >= 30 and m.uptime() > 1800 and once_in("reboot", 360):
+        m.log("no home network for 30 minutes: restarting the computer")
+        m.reboot()
+
+    here, known = m.cameras(), s.setdefault("cameras", {})
+    for camera in here:
+        if known.get(camera, {}).get("missing", 0) >= 3:
+            m.log(f"camera {camera}: back")
+        known[camera] = {"missing": 0, "tries": 0, "seen": known.get(camera, {}).get("seen", 0) + 1}
+    for camera in list(known):
+        if camera in here:
+            continue
+        k = known[camera]
+        k["missing"] += 1
+        if k["seen"] < 10 or k["missing"] > 7 * 24 * 60:  # only plugged in for a moment, or gone for good
+            del known[camera]
+        elif k["missing"] >= 3 and k["tries"] < 3 and once_in("usb", 10):
+            k["tries"] += 1
+            m.log(f"camera {camera} has been gone for {k['missing']} minutes: restarting USB (try {k['tries']} of 3)")
+            m.reset_usb()
+
+
+def main():
+    m = Machine()
+    if "--usb-reset" in sys.argv:
+        before = m.cameras()
+        m.reset_usb()
+        time.sleep(8)
+        after = m.cameras()
+        print("before:", *before, "| after:", *after)
+        sys.exit(before != after)
+    if m.uptime() < 180:
+        return  # still starting
+    try:
+        with open(STATE) as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        s = {}
+    try:
+        check(m, s)
+    finally:
+        with open(STATE + ".new", "w") as f:
+            json.dump(s, f)
+        os.replace(STATE + ".new", STATE)
+
+
+if __name__ == "__main__":
+    main()

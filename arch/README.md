@@ -52,6 +52,8 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 - **Talk** sends your voice to this computer's speakers (`SPEAKER`, `SPEAKER_VOLUME` in `server.env`). Browsers only allow the microphone over https, which Tailscale
   provides: turn on HTTPS certificates in its admin console (DNS), run `tailscale serve --bg 1984` and use `https://<machine>.<tailnet>.ts.net`. Only your own
   Tailscale devices can open it, but the machine's name ends up in the public list of certificates.
+- **Nobody there for days:** `webcam-health` looks every minute and repairs what has been broken for minutes: a hung server, lost Wi-Fi (at last by restarting the
+  computer, at most every 6 hours), Tailscale, and USB cameras that vanished. A frozen system restarts by itself. What it did: `journalctl -t webcam-health`.
 - A camera that hangs sideways: `TURN="name:270"` in `server.env` turns it for everybody, the turn button on the page only in that browser.
 - Other programs (VLC, Home Assistant, Frigate): `rtsp://webcam:<password>@<hostname>.local:8554/<stream name>`.
 - A phone with the [IP Camera app](https://github.com/Aleynikovich/android-ip-camera) on the same network gets a stream by itself within a minute, also after its address changed. To forget it, delete `/var/lib/webcam-server/phones.json` and restart the server.

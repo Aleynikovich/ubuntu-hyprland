@@ -45,6 +45,11 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 - **Talking** (the owner checks on their cats): browser microphone -> WebRTC -> go2rtc -> `webcam-speaker` -> the desktop's sound server through its own socket in
   `/run/webcam-speaker` (`50-webcam-speaker.conf`). Tested from headless Firefox into a silent test speaker, volume set and put back. The offer must also ask for
   video, or go2rtc takes the browser for a camera. Needs https: `tailscale serve --bg 1984` is on, with a valid certificate. The owner confirmed that it works.
+- **Left alone for days** (`s_unattended`, 2026-12-29): `webcam-health.timer` repairs a hung server, lost Wi-Fi, stuck Tailscale and vanished USB cameras
+  (`journalctl -t webcam-health`). Repairs simulated; the USB reset was run for real (`webcam-health --usb-reset`). Watchdog iTCO in use, `intel_oc_wdt` blacklisted.
+  After a restart everything, also the sound server for talking, was up before anybody logged in. The owner watches over mobile data without Wi-Fi.
+- **Autologin** is on (`AUTOLOGIN=1`; a re-run of the installer without it turns it off). The desktop then opens `~/.local/bin/claude-cats`, which resumes the
+  owner's Claude conversation (local file, not in the repo).
 - **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
