@@ -44,7 +44,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   screen with the camera filling it, because full screen of the camera alone loses the turning.
 - **Talking** (the owner checks on their cats): browser microphone -> WebRTC -> go2rtc -> `webcam-speaker` -> the desktop's sound server through its own socket in
   `/run/webcam-speaker` (`50-webcam-speaker.conf`). Tested from headless Firefox into a silent test speaker, volume set and put back. The offer must also ask for
-  video, or go2rtc takes the browser for a camera. Needs https: `tailscale serve --bg 1984` is on, with a valid certificate.
+  video, or go2rtc takes the browser for a camera. Needs https: `tailscale serve --bg 1984` is on, with a valid certificate. The owner confirmed that it works.
 - **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
@@ -66,7 +66,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 ## Not verified
 
 - **The web page on an iPhone** (Safari, Brave) with the cookie login: the owner has not confirmed it yet.
-- **Talking on the real speakers** and from a real phone; and without a desktop session (`webcam-speaker` then uses ALSA directly).
+- **Talking without a desktop session** (`webcam-speaker` then uses ALSA directly).
 - **Sound on a real phone**, above all an iPhone (it only plays sound that a tap started).
 - **The phone's camera goes off** about 5 seconds after the last viewer; and the phone coming back after a new address or a reboot.
 - **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
