@@ -32,6 +32,7 @@ Options go after the pipe, for example `... | AUTOLOGIN=1 bash`:
 | `XPS_USER=name` | Desktop user; created if missing |
 | `AUTOLOGIN=1` | Boot straight into the desktop, without a password |
 | `SSH=1` | Install and enable the SSH server |
+| `TAILSCALE=1` | Install Tailscale, for access from outside the home; then log in with `sudo tailscale up --operator=$USER` |
 
 ## Webcams
 
@@ -71,6 +72,8 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 - Webcam server: `sudo systemctl disable --now webcam-server`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.service`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config}`.
 - Sleep: `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target`, delete `/etc/systemd/logind.conf.d/10-webcam-server.conf`.
 - NVIDIA: `sudo pacman -Rns nvidia-prime nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
+- Firewall: `sudo ufw status numbered`, then `sudo ufw delete <number>`.
+- Tailscale: `sudo tailscale logout; sudo pacman -Rns tailscale`, delete `/etc/NetworkManager/conf.d/20-dns-for-tailscale.conf`.
 - TPM measurement units: `sudo systemctl unmask systemd-tpm2-setup-early.service systemd-pcrproduct.service systemd-pcrlogin@.service`.
 - `.local` names on this machine: remove `mdns_minimal [NOTFOUND=return]` from `/etc/nsswitch.conf`.
 - Desktop: delete the folders listed in `~/src/hypr/dots-installed.txt` and `~/.local/opt/hyprland`; `sudo systemctl disable sddm`.

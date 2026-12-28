@@ -10,6 +10,7 @@
 #   XPS_USER=name   the desktop user (default: whoever called sudo, else the only normal user, else it asks and creates one)
 #   AUTOLOGIN=1     log straight into Hyprland at boot (default: SDDM asks for the password)
 #   SSH=1           also install and enable the SSH server
+#   TAILSCALE=1     also install Tailscale, to reach this machine from outside the home (log in afterwards: sudo tailscale up --operator=$USER)
 #   BRANCH=name     branch of the repo to install from (default: main)
 # Log: /var/log/xps-install.log. Details and rollback: arch/README.md.
 
@@ -188,6 +189,28 @@ s_nvidia(){ # GTX 1050 (Pascal): dropped from Arch's own driver at 590, so the 5
 
 s_ssh(){ pac openssh; systemctl enable --now sshd.service; }
 
+s_firewall(){ # archinstall can turn on ufw, which drops everything incoming: let the home network and Tailscale in, nothing else
+  local net ports=1984,8554,8555
+  if ! command -v ufw >/dev/null || ! grep -q '^ENABLED=yes' /etc/ufw/ufw.conf; then echo "ufw is not in use: nothing to do"; return; fi
+  if systemctl is-enabled -q sshd.service 2>/dev/null; then ports+=,22; fi
+  for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12 fe80::/10; do
+    ufw allow proto tcp from "$net" to any port "$ports" comment 'webcam server'
+    ufw allow proto udp from "$net" to any port 8555 comment 'webcam server (WebRTC)'
+  done
+  ufw allow in on tailscale0 comment Tailscale
+}
+
+s_tailscale(){
+  # Tailscale owns 100.64.0.0/10 and drops that range on other interfaces. Some providers (Digi) have their DNS servers in it.
+  if grep -qE '^nameserver 100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.' /etc/resolv.conf; then
+    printf '[global-dns-domain-*]\nservers=1.1.1.1,9.9.9.9\n' > /etc/NetworkManager/conf.d/20-dns-for-tailscale.conf
+    systemctl reload NetworkManager
+    echo "DNS: 1.1.1.1 and 9.9.9.9 instead of the provider's, which Tailscale would block"
+  fi
+  pac tailscale
+  systemctl enable --now tailscaled.service
+}
+
 # ---------------- driver ----------------
 FAILED=(); RC=0
 # run <function> <title>, result in RC. Always call it as a plain command: under `if`, `&&` or `||` bash ignores errexit
@@ -223,7 +246,7 @@ main(){
   ! systemd-detect-virt -q --chroot || die "This is a chroot, where services can't start. Type exit, reboot into the installed system, then run this again."
   if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "No sudo here yet: log in as root (or run: su -) and use the same command."
-    exec sudo env XPS_USER="${XPS_USER:-}" AUTOLOGIN="${AUTOLOGIN:-}" SSH="${SSH:-}" BRANCH="$BRANCH" \
+    exec sudo env XPS_USER="${XPS_USER:-}" AUTOLOGIN="${AUTOLOGIN:-}" SSH="${SSH:-}" TAILSCALE="${TAILSCALE:-}" BRANCH="$BRANCH" \
       bash -c "$(curl -fsSL "https://raw.githubusercontent.com/$REPO_SLUG/$BRANCH/arch/install.sh")"
   fi
   local hw free f; hw=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
@@ -245,6 +268,8 @@ main(){
   run s_tpm      'TPM measurements'
   run s_network  'NetworkManager'
   if [ "${SSH:-0}" = 1 ]; then run s_ssh 'SSH server'; fi
+  run s_firewall 'Firewall'
+  if [ "${TAILSCALE:-0}" = 1 ]; then run s_tailscale 'Tailscale'; fi
   run s_packages 'Desktop packages'
   if [ $RC -eq 0 ]; then
     run s_look     'Hyprland desktop (dots, theme, bar)'

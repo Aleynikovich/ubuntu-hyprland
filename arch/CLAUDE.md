@@ -36,12 +36,17 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   `slide` instead of `fade` 58. So workspaces slide, and only the wallpaper is blurred behind windows (`xray`, 60 at
   1440p; blurring the bar and panels too: 51). The panel accepts lower modes and
   stretches them: with `slide`, 2880x1620 58 (blur 53), 2560x1440 59 (blur 55) with a third less GPU load than 4K: that is in use. Window opacity makes no difference. `render.new_render_scheduling` makes Hyprland 0.57.2 stop drawing here.
+- **Firewall:** archinstall turned on ufw, which drops everything incoming. `s_firewall` lets private networks reach the webcam ports and SSH,
+  and everything in from `tailscale0`.
+- **Tailscale** (`TAILSCALE=1`): connected, MagicDNS works. The provider's DNS servers are in 100.64.0.0/10, which Tailscale blocks outside its own
+  interface, so NetworkManager uses 1.1.1.1 and 9.9.9.9. The key expires after 180 days unless that is turned off in the admin console.
 - **TPM units:** `systemd-tpm2-setup-early`, `systemd-pcrproduct` and `systemd-pcrlogin@` are masked: they need a systemd initramfs.
 - Quickshell warns that it was built for Qt 6.12.0 (system: 6.12.1). It runs; if it starts crashing after a Qt update, look there first.
 
 ## Not verified
 
-- **The web page from another device**, and WebRTC (live view in the browser).
+- **The web page from another device** (home network and Tailscale), and WebRTC (live view in the browser). Checks run on this machine
+  itself bypass the firewall: only another device proves access.
 - **External cameras.** Several on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
 - **`prime-run <app>`** with a real application. Reports for this model describe hangs on `lspci` while the GPU is powered off, so
@@ -52,7 +57,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 - Battery: this laptop stays plugged in. Limit charging in the BIOS (Power Management > Primary Battery Charge Configuration).
 - "AC Recovery"/"Wake on AC" in the BIOS, so the server returns after a power cut.
-- Recording or motion detection (Frigate), and access from outside the home (Tailscale; never forward ports 1984 or 8554).
+- Recording or motion detection (Frigate). Never forward ports 1984 or 8554 on the router: Tailscale does remote access.
 - Audio from the cameras' microphones is off on purpose.
 
 ## Facts
