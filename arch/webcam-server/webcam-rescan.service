@@ -1,0 +1,9 @@
+# Started by 99-webcam-server.rules when a camera appears or disappears. One camera makes several events; the wait merges them.
+# The server only restarts (a short interruption for viewers) when the list of cameras really changed.
+[Unit]
+Description=Update the webcam server after a camera was plugged in or out
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/webcam-server/server.env
+ExecStart=/bin/sh -c 'sleep 3; systemctl is-active -q webcam-server || exit 0; /usr/local/bin/webcam-server-config | cmp -s - /run/webcam-server/go2rtc.yaml || systemctl restart webcam-server'

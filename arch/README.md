@@ -1,0 +1,73 @@
+# Arch Linux webcam server on a Dell XPS 15 9560
+
+[← Back to the README](../README.md)
+
+Turns a fresh Arch install on a Dell XPS 15 9560 (7th gen Intel, GTX 1050, 4K touchscreen) into a webcam server with the same Hyprland desktop as the Ubuntu laptop.
+
+**Status (2026-12-28): not yet run on the real machine.** Claude Code and the webcam server are installed first, so the rest can be finished on the laptop itself.
+
+## Install
+
+1. Install Arch from the live USB, for example with `archinstall`: a minimal profile is enough. Create a user with sudo rights and include a network setup (NetworkManager is the simplest). Leave the chroot if `archinstall` offers one, and reboot into the new system.
+2. Log in as that user (or root) and run:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Aleynikovich/ubuntu-hyprland/main/arch/install.sh | bash
+   ```
+
+3. Reboot, log in, press Super+Enter for a terminal, then:
+
+   ```bash
+   cd ~/src/ubuntu-hyprland/arch && claude
+   ```
+
+   [CLAUDE.md](CLAUDE.md) tells that session what was installed, what is untested and what to check.
+
+A step that fails is listed at the end and doesn't stop the others. Running the command again is safe. The log is `/var/log/xps-install.log`.
+
+Options go after the pipe, for example `... | AUTOLOGIN=1 bash`:
+
+| Option | Effect |
+|---|---|
+| `XPS_USER=name` | Desktop user; created if missing |
+| `AUTOLOGIN=1` | Boot straight into the desktop, without a password |
+| `SSH=1` | Install and enable the SSH server |
+
+## Webcams
+
+Open `http://<hostname>.local:1984` from any computer or phone on the network. The user and password are in `/etc/webcam-server/server.env`:
+
+```bash
+sudo grep '^WEBCAM' /etc/webcam-server/server.env
+```
+
+- Every connected camera, the built-in one included, gets a stream. Cameras can be plugged in and out while it runs. Names stay the same per USB port.
+- A camera is on only while someone watches it. Sound is not streamed.
+- Other programs (VLC, Home Assistant, Frigate): `rtsp://webcam:<password>@<hostname>.local:8554/<stream name>`.
+- `webcam-server-config --list` shows the cameras and the picture size chosen for each. Limits are in `server.env`; network cameras go in `/etc/webcam-server/extra.yaml`.
+- The server runs without anyone logged in, with the lid closed, and the machine never suspends.
+- Traffic is not encrypted. Keep it on the home network; don't forward these ports on the router.
+
+## What is different from the Ubuntu laptop
+
+- Hyprland, Quickshell and Qt come from Arch's packages, not from a source build. Hyprland is 0.57 and the end-4 dots are a newer commit that supports it.
+- Not included: the monitor, dock, Windows VM and sleep fixes, VS Code, Wallpaper Engine and the desk apps.
+- Arch's current NVIDIA driver no longer supports the GTX 1050, so the 580 driver is built from the AUR. The Intel GPU draws the desktop; `prime-run <app>` uses the NVIDIA one.
+- Updates: the shell's update button, or `arch/update.sh`.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `install.sh` | The whole installation; runs as root |
+| `desktop.sh` | The desktop's look; runs as the user |
+| `packages.txt` | Desktop packages |
+| `webcam-server/` | Camera detection, services, settings |
+| `hypr-custom/` | Hyprland settings for this screen |
+
+## Rollback
+
+- Webcam server: `sudo systemctl disable --now webcam-server`, then delete `/etc/webcam-server`, `/etc/systemd/system/webcam-*.service`, `/etc/udev/rules.d/99-webcam-server.rules`, `/usr/local/bin/{go2rtc,webcam-server-config}`.
+- Sleep: `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target`, delete `/etc/systemd/logind.conf.d/10-webcam-server.conf`.
+- NVIDIA: `sudo pacman -Rns nvidia-580xx-dkms nvidia-580xx-utils`, delete `/etc/modprobe.d/nouveau-off.conf`, `sudo mkinitcpio -P`.
+- Desktop: delete the folders listed in `~/src/hypr/dots-installed.txt` and `~/.local/opt/hyprland`; `sudo systemctl disable sddm`.

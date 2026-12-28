@@ -87,6 +87,7 @@ Optional phases: `10` remove snaps, `45` EasyEffects/ddcutil, `70` VS Code, `80`
 | [Lid close](docs/lid-close.md) | Hibernate on battery, blank on AC |
 | [Windows VM](docs/windows-vm.md) | RAM budget, CPU pinning, Hyper-V settings |
 | [Hyprland desktop](docs/hyprland-desktop.md) | Install, monitors, workspaces, known issues |
+| [Arch webcam server](arch/README.md) | A different machine: Dell XPS 15 9560 on Arch, same desktop, installed with one `curl` command |
 | [Maintenance](docs/maintenance.md) | Rollback, extra software, updates (`maintenance/update.sh`) |
 
 ## Repository layout
@@ -97,6 +98,7 @@ phases/           numbered scripts: 00-80 desktop, 90-99 laptop fixes
 config.env        pinned versions, hardware check, protected packages
 docs/             one page per topic
 maintenance/      update.sh, bump.sh, power-report.sh, diff-dots.sh
+arch/             separate installer: Dell XPS 15 9560, Arch Linux, webcam server
 templates/        kitty, fish, hypr config, libvirt VM XML
 session/          login wrapper and small shims
 bar/              music-reactive top bar (shader, installer, styles)

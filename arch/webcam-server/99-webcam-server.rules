@@ -1,0 +1,1 @@
+ACTION=="add|remove", SUBSYSTEM=="video4linux", RUN+="/usr/bin/systemctl --no-block start webcam-rescan.service"

@@ -1,0 +1,4 @@
+# Your own go2rtc settings, read after the generated ones (/run/webcam-server/go2rtc.yaml). A stream with the same name as a
+# generated one replaces it. After a change: sudo systemctl restart webcam-server
+# streams:
+#   garage: rtsp://user:password@192.168.1.50/stream1     # a network camera next to the USB ones

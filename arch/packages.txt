@@ -1,0 +1,114 @@
+# Desktop packages from Arch's own repos (install.sh skips and reports names that no longer exist). One per line.
+# Hyprland + shell
+hyprland
+hypridle
+hyprlock
+hyprpicker
+hyprshot
+hyprsunset
+quickshell
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-kde
+xdg-desktop-portal-hyprland
+xorg-xwayland
+xorg-xrdb
+sddm
+# Qt modules the shell imports
+kirigami
+syntax-highlighting
+qt6-5compat
+qt6-imageformats
+qt6-multimedia
+qt6-positioning
+qt6-quicktimeline
+qt6-sensors
+qt6-svg
+qt6-translations
+qt6-virtualkeyboard
+qt6-wayland
+# Graphics (Intel HD 630 draws the desktop)
+mesa
+vulkan-intel
+intel-media-driver
+libva-utils
+# Audio, Bluetooth, power
+pipewire
+pipewire-alsa
+pipewire-pulse
+wireplumber
+pavucontrol-qt
+playerctl
+libdbusmenu-gtk3
+bluez
+bluez-utils
+bluedevil
+plasma-nm
+upower
+power-profiles-daemon
+brightnessctl
+ddcutil
+geoclue
+# Terminal and its rice (kitty itself comes from phase 48, the same build as on Ubuntu)
+foot
+fish
+starship
+eza
+bat
+fzf
+zoxide
+fastfetch
+btop
+# Tools the shell calls
+fuzzel
+matugen
+cava
+wl-clipboard
+cliphist
+grim
+slurp
+swappy
+wf-recorder
+tesseract
+tesseract-data-eng
+songrec
+translate-shell
+libqalculate
+wtype
+imagemagick
+ripgrep
+jq
+go-yq
+bc
+socat
+libnotify
+xdg-utils
+xdg-user-dirs
+# Look
+adw-gtk-theme
+breeze
+breeze-icons
+plasma-integration
+noto-fonts
+noto-fonts-cjk
+noto-fonts-emoji
+ttf-jetbrains-mono-nerd
+ttf-material-symbols-variable
+# Apps
+firefox
+dolphin
+kdialog
+systemsettings
+polkit-kde-agent
+gnome-keyring
+# To build the Python environment of the shell's scripts
+uv
+clang
+python-gobject
+cairo
+dbus
+gobject-introspection
+gtk4
+libadwaita
+libsoup3
+libportal-gtk4

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Print the go2rtc config for the webcams connected right now, one stream per camera.
+
+webcam-server.service runs this with --save before every start; webcam-rescan.service compares the output after a camera is
+plugged in or out. Settings come from /etc/webcam-server/server.env. `webcam-server-config --list` shows cameras and choices."""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+NAMES = "/var/lib/webcam-server/names.json"  # camera (USB port + model) -> stream name, so URLs survive replugging and reboots
+FFMPEG_FORMAT = {"H264": "h264", "MJPG": "mjpeg", "YUYV": "yuyv422", "NV12": "nv12"}  # v4l2 fourcc -> ffmpeg name, best first
+MAX_W, MAX_H, MAX_FPS = (int(os.environ.get(k) or d) for k, d in (("MAX_WIDTH", 1920), ("MAX_HEIGHT", 1080), ("MAX_FPS", 30)))
+
+
+def run(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(cmd, 1, "", str(e))
+
+
+def parse_modes(text):
+    """v4l2-ctl --list-formats-ext -> [(fourcc, width, height, fps)]"""
+    modes, fmt, size = [], None, None
+    for line in text.splitlines():
+        if m := re.search(r"\[\d+\]: '(.{4})'", line):
+            fmt = m[1]
+        elif m := re.search(r"Size: Discrete (\d+)x(\d+)", line):
+            size = int(m[1]), int(m[2])
+        elif (m := re.search(r"\(([\d.]+) fps\)", line)) and fmt in FFMPEG_FORMAT and size:
+            modes.append((fmt, *size, float(m[1])))
+    return modes
+
+
+def best_mode(modes):
+    """Largest picture within MAX_* that is still fluid (20 fps), then the format that costs least to stream."""
+    fit = [m for m in modes if m[1] <= MAX_W and m[2] <= MAX_H and m[3] <= MAX_FPS + 0.5]
+    fit = [m for m in fit if m[3] >= min(20, MAX_FPS)] or fit or modes
+    order = list(FFMPEG_FORMAT)
+    return max(fit, key=lambda m: (m[1] * m[2], -order.index(m[0]), m[3]), default=None)
+
+
+def cameras():
+    """[(stable id, model, device path, mode)] for every capture device"""
+    found, links = [], {}
+    for link in sorted(glob.glob("/dev/v4l/by-path/*"), key=lambda p: ("-usbv" in p, p)):
+        links.setdefault(os.path.realpath(link), link)
+    for sysdir in sorted(glob.glob("/sys/class/video4linux/video*"), key=lambda p: int(re.sub(r"\D", "", os.path.basename(p)) or 0)):
+        dev = "/dev/" + os.path.basename(sysdir)
+        mode = best_mode(parse_modes(run("v4l2-ctl", "-d", dev, "--list-formats-ext").stdout))
+        if not mode:  # metadata nodes, encoders
+            continue
+        with open(sysdir + "/name") as f:
+            model = f.read().split(":")[0].strip()
+        path = links.get(dev, dev)
+        found.append((f"{os.path.basename(path)} {model}", model, path, mode))
+    return found
+
+
+def assign_names(cams, known):
+    names, used = {}, set(known.values())
+    for cid, model, _, _ in cams:
+        if cid not in known:
+            base = name = re.sub(r"[^a-z0-9]+", "_", model.lower()).strip("_") or "camera"
+            n = 2
+            while name in used:
+                name, n = f"{base}_{n}", n + 1
+            known[cid] = name
+            used.add(name)
+        names[cid] = known[cid]
+    return names
+
+
+def source(path, mode, hardware):
+    fmt, w, h, fps = mode
+    url = f"ffmpeg:device?video={path}&input_format={FFMPEG_FORMAT[fmt]}&video_size={w}x{h}&framerate={fps:g}"
+    # H.264 cameras are passed through; everything else is encoded, on the Intel GPU when that works
+    return url + ("#video=copy" if fmt == "H264" else "#video=h264" + ("#hardware=vaapi" if hardware else ""))
+
+
+def main():
+    try:
+        with open(NAMES) as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        known = {}
+    cams = cameras()
+    names = assign_names(cams, known)
+    if "--list" in sys.argv:
+        for cid, model, path, mode in cams:
+            print(f"{names[cid]}: {model}, {mode[0]} {mode[1]}x{mode[2]} at {mode[3]:g} fps, {path}")
+        return
+    if "--save" in sys.argv:
+        with open(NAMES, "w") as f:
+            json.dump(known, f, indent=1)
+    # The same test encode go2rtc uses
+    hardware = run("ffmpeg", "-v", "error", "-init_hw_device", "vaapi", "-f", "lavfi", "-i", "testsrc2", "-t", "1",
+                   "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-").returncode == 0
+    # Only the password goes in as ${...}: go2rtc masks such values in its replies, which would garble stream names containing "webcam"
+    user = os.environ.get("WEBCAM_USER") or "webcam"
+    config = {
+        # Only what a camera server needs: no config editor, no shell sources
+        "app": {"modules": ["api", "ws", "http", "rtsp", "webrtc", "mp4", "hls", "mjpeg", "exec", "ffmpeg"]},
+        "api": {
+            "listen": ":1984", "username": user, "password": "${WEBCAM_PASSWORD}", "local_auth": True,
+            "allow_paths": ["/", "/api", "/api/ws", "/api/streams", "/api/webrtc", "/api/frame.jpeg", "/api/stream.mjpeg",
+                            "/api/frame.mp4", "/api/stream.mp4", "/api/stream.m3u8", "/api/hls/playlist.m3u8",
+                            "/api/hls/segment.ts", "/api/hls/init.mp4", "/api/hls/segment.m4s"]},
+        "rtsp": {"listen": ":8554", "username": user, "password": "${WEBCAM_PASSWORD}"},
+        "webrtc": {"listen": ":8555"},
+        "exec": {"allow_paths": ["ffmpeg"]},
+        "streams": {names[cid]: [source(path, mode, hardware)] for cid, _, path, mode in cams},
+    }
+    print(json.dumps(config, indent=2))  # JSON is valid YAML
+
+
+if __name__ == "__main__":
+    main()
