@@ -27,9 +27,11 @@ done
 sed -i 's/^widgetStyle=Darkly$/widgetStyle=Breeze/' "$C/kdeglobals"   # Darkly is AUR-only
 mkdir -p ~/.local/share/icons "$C/hypr/custom/scripts"
 cp -n "$DOTS/dots/.local/share/icons/illogical-impulse.svg" ~/.local/share/icons/ || true
-for t in "$REPO"/arch/hypr-custom/*.lua "$REPO"/templates/hypr-custom/{keybinds,rules}.lua; do
+for t in "$REPO"/arch/hypr-custom/*.lua "$REPO"/templates/hypr-custom/keybinds.lua; do
   f=$C/hypr/custom/${t##*/}
-  if [ -f "$f" ] && grep -q '[^[:space:]]' "$f"; then echo "kept: $f"; else install -m644 "$t" "$f"; echo "installed: $f"; fi
+  # Untouched dots files count as empty: their keybinds.lua has one line, and keeping it lost all of this repo's binds
+  if [ -f "$f" ] && grep -q '[^[:space:]]' "$f" && ! cmp -s "$f" "$DOTS/dots/.config/hypr/custom/${t##*/}"; then echo "kept: $f"
+  else install -m644 "$t" "$f"; echo "installed: $f"; fi
 done
 
 step "Fonts and cursor"
@@ -77,6 +79,7 @@ if [ ! -e "$CJ" ]; then
   jq -n --arg kitty "$HOME/.local/kitty.app/bin/kitty" --arg repo "$REPO" '{
     apps: { terminal: "\($kitty) -1", update: "\($kitty) --hold bash \($repo)/arch/update.sh",
             changePassword: "\($kitty) --hold fish -i -c passwd" },
+    bar: { cornerStyle: 1 },   # floating
     appearance: { wallpaperTheming: { enableTerminal: true } },
     dock: { pinnedApps: ["org.kde.dolphin", "kitty"] },
     launcher: { pinnedApps: ["firefox", "org.kde.dolphin", "kitty"] } }' > "$CJ"

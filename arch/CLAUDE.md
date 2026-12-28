@@ -16,7 +16,7 @@ less /var/log/xps-install.log                       # its Summary lists failed s
 systemctl --failed; journalctl -b -p err
 systemctl status webcam-server; webcam-server-config --list
 lspci -nnk | grep -iA3 -E 'vga|3d'; nvidia-smi; vainfo
-hyprctl configerrors; hyprctl monitors              # expect eDP-1 at 3840x2160, scale 2
+hyprctl configerrors; hyprctl monitors              # expect eDP-1 at 2560x1440, scale 1.33
 cat ~/.local/share/sddm/wayland-session.log ~/.local/state/hyprland-ii/qs-ii.log
 ```
 
@@ -32,6 +32,10 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   `nvidia-prime` must be installed after it, or pacman pulls in Arch's `nvidia-utils`, which conflicts.
 - **Desktop:** Hyprland 0.57 and the shell render, wallpaper colours are generated. Mesa rejected the bar's shader (GLSL 330/440 variants), so
   `desktop.sh` rebuilds it with `qsb --qt6`.
+- **Speed at 4K** (fps while switching workspaces, from `debug.overlay`): blur with 2 or 1 passes 27, no blur 50, also no shadows 53, also
+  `slide` instead of `fade` 58. So workspaces slide, and only the wallpaper is blurred behind windows (`xray`, 60 at
+  1440p; blurring the bar and panels too: 51). The panel accepts lower modes and
+  stretches them: with `slide`, 2880x1620 58 (blur 53), 2560x1440 59 (blur 55) with a third less GPU load than 4K: that is in use. Window opacity makes no difference. `render.new_render_scheduling` makes Hyprland 0.57.2 stop drawing here.
 - **TPM units:** `systemd-tpm2-setup-early`, `systemd-pcrproduct` and `systemd-pcrlogin@` are masked: they need a systemd initramfs.
 - Quickshell warns that it was built for Qt 6.12.0 (system: 6.12.1). It runs; if it starts crashing after a Qt update, look there first.
 
@@ -42,7 +46,6 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   in `/etc/webcam-server/server.env`, or spread the cameras over the ports.
 - **`prime-run <app>`** with a real application. Reports for this model describe hangs on `lspci` while the GPU is powered off, so
   nothing here powers it off.
-- **Speed at 4K:** the HD 630 draws the desktop and encodes video. If it stutters: blur `passes = 1` in `~/.config/hypr/custom/general.lua`.
 - **Touch:** taps and scrolling should work; the on-screen keyboard types through the `ydotool` shim (`session/shims/ydotool`).
 
 ## Worth discussing with the owner

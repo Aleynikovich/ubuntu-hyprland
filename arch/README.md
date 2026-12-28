@@ -51,6 +51,7 @@ sudo grep '^WEBCAM' /etc/webcam-server/server.env
 ## What is different from the Ubuntu laptop
 
 - Hyprland, Quickshell and Qt come from Arch's packages, not from a source build. Hyprland is 0.57 and the end-4 dots are a newer commit that supports it.
+- The 4K screen is drawn at 2560x1440 and stretched by the display hardware, workspaces slide, and only the wallpaper is blurred behind windows: full blur at 4K ran at 27 fps on the Intel GPU, this runs at 60.
 - Not included: the monitor, dock, Windows VM and sleep fixes, VS Code, Wallpaper Engine and the desk apps.
 - Arch's current NVIDIA driver no longer supports the GTX 1050, so the 580 driver is built from the AUR. The Intel GPU draws the desktop; `prime-run <app>` uses the NVIDIA one.
 - Updates: the shell's update button, or `arch/update.sh`.
