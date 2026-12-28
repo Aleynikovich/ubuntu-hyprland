@@ -645,10 +645,11 @@ if [ "$ALLOW_PROTECTED" = 0 ]; then
     echo "Held for this run:$HELD"
   fi
 fi
-cp "$TMP/plan" "$TMP/plan.shown"
+sort "$TMP/plan" > "$TMP/plan.shown"
 simulate
-if ! cmp -s "$TMP/plan.shown" "$TMP/plan"; then
-  diff "$TMP/plan.shown" "$TMP/plan" >&2 || true
+sort "$TMP/plan" > "$TMP/plan.now"   # sorted: apt may order the same plan differently from one run to the next
+if ! cmp -s "$TMP/plan.shown" "$TMP/plan.now"; then
+  diff "$TMP/plan.shown" "$TMP/plan.now" >&2 || true
   die "The upgrade plan changed since it was shown (see diff); nothing upgraded. Run again."
 fi
 
