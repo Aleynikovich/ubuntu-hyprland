@@ -99,13 +99,14 @@ s_webcam(){
     ( umask 077; sed "s/@PASSWORD@/$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(16)))')/" "$W/server.env" > "$E/server.env" )
   fi
   [ -e "$E/extra.yaml" ] || install -m640 -g webcam "$W/extra.yaml" "$E/extra.yaml"
-  install -m644 "$W/webcam-server.service" "$W/webcam-rescan.service" /etc/systemd/system/
+  install -m644 "$W/webcam-server.service" "$W/webcam-rescan.service" "$W/webcam-network.service" "$W/webcam-network.timer" /etc/systemd/system/
   install -m644 "$W/99-webcam-server.rules" /etc/udev/rules.d/
   # http://<hostname>.local from other machines, and .local names (this one, network cameras) from here
   grep -qE '^hosts:.*mdns' /etc/nsswitch.conf || sed -i -E '/^hosts:/ s/ (resolve|files|dns)( |$)/ mdns_minimal [NOTFOUND=return] \1\2/' /etc/nsswitch.conf
   systemctl daemon-reload; udevadm control --reload
   systemctl enable --now avahi-daemon.service
   systemctl enable webcam-server.service; systemctl restart webcam-server.service
+  systemctl enable --now webcam-network.timer
 }
 
 s_power(){ # a server stays awake: lid, idle and the power menu never suspend it

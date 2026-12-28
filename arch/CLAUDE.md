@@ -58,14 +58,9 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 ## Next (agreed or planned with the owner, 2026-12-28)
 
-1. **Android app for a Galaxy Note 20 Ultra 5G**, used only as a camera for this server. The owner wants their own app instead of IP Webcam.
-   Nothing exists yet: not decided are where the code lives (own repo or a folder here) and how the phone delivers the stream. Suggestion:
-   - The app serves H.264 (not H.265: browsers) over RTSP with a login, from Camera2/CameraX and MediaCodec. go2rtc pulls it, with one
-     line in `/etc/webcam-server/extra.yaml`: `note20: rtsp://user:password@<phone>:<port>/<path>`. Test it with `ffprobe` first.
-   - A foreground service of type `camera`, exempt from battery optimisation, that restarts the stream after Wi-Fi drops.
-   - Open the camera only while a client is connected, as the server does with the USB cameras; screen off; 1080p and a capped bitrate for heat.
-   - The phone stays on a charger: "Protect battery" on. Check its Android version before choosing the API level.
-   - No Android tools are installed on this machine yet.
+1. **Android app for a Galaxy Note 20 Ultra 5G**: exists, in its own private repo (`Aleynikovich/android-ip-camera`). 1080p at 30 fps and about
+   5 Mbit/s over Wi-Fi, measured from another PC. It announces itself (mDNS, no password: the owner wants no setup), and `webcam-network.timer`
+   adds it here. **Not tested on this machine:** `systemctl start webcam-network; webcam-server-config --list`, then watch it on the web page.
 2. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
 3. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
 4. **Open the web page from the phone** at home and over Tailscale: not confirmed yet.

@@ -1,0 +1,7 @@
+# Started by webcam-network.timer. The server only restarts when a phone with the IP Camera app is new or has another address.
+[Unit]
+Description=Look for phones with the IP Camera app
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'systemctl is-active -q webcam-server || exit 0; ! /usr/local/bin/webcam-server-config --network-changed || systemctl restart webcam-server'
