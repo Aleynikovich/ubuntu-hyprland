@@ -1,0 +1,11 @@
+[Unit]
+Description=Caretaker of the webcam server: repairs a hung server, lost Wi-Fi, Tailscale and USB cameras
+After=webcam-server.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/webcam-server/server.env
+StateDirectory=webcam-health
+SyslogIdentifier=webcam-health
+ExecStart=/usr/local/bin/webcam-health
+TimeoutStartSec=5min

@@ -120,6 +120,25 @@ s_power(){ # a server stays awake: lid, idle and the power menu never suspend it
   systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 }
 
+s_unattended(){ # days without anybody near: repair, restart and come back alone
+  local W="$R/arch/webcam-server"
+  install -m755 "$W/webcam-health" /usr/local/bin/
+  install -m644 "$W/webcam-health.service" "$W/webcam-health.timer" /etc/systemd/system/
+  # A frozen system or crashed kernel restarts. iTCO is the chipset's own watchdog; intel_oc_wdt would come first and is meant for overclocking
+  install -d /etc/systemd/system.conf.d /etc/systemd/system/tailscaled.service.d /etc/UPower/UPower.conf.d
+  printf '[Manager]\nRuntimeWatchdogSec=60\nRebootWatchdogSec=5min\n' > /etc/systemd/system.conf.d/10-webcam-server.conf
+  echo 'blacklist intel_oc_wdt' > /etc/modprobe.d/webcam-server-watchdog.conf
+  echo 'kernel.panic = 15' > /etc/sysctl.d/60-webcam-server.conf; sysctl -q -p /etc/sysctl.d/60-webcam-server.conf
+  printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestart=always\nRestartSec=5\n' > /etc/systemd/system/tailscaled.service.d/10-webcam-server.conf
+  # Battery empty during a power cut: switch off cleanly. The default is a kind of sleep, which is masked here
+  printf '[UPower]\nCriticalPowerAction=PowerOff\n' > /etc/UPower/UPower.conf.d/10-webcam-server.conf
+  # The speakers work for the web page before anybody logs in: the user's sound server starts at boot and may use the sound card
+  loginctl enable-linger "$U"; gpasswd -a "$U" audio >/dev/null
+  install -d -o "$U" -g "$U" "$UH/.config/systemd/user/default.target.wants"
+  ln -sfn /usr/lib/systemd/user/pipewire-pulse.service "$UH/.config/systemd/user/default.target.wants/pipewire-pulse.service"
+  systemctl daemon-reload; systemctl enable --now webcam-health.timer
+}
+
 s_tpm(){ # systemd's TPM measurements must start in a systemd initramfs; with mkinitcpio's udev one these units fail at every boot
   if grep -qE '^HOOKS=.*[( ]systemd[ )]' /etc/mkinitcpio.conf; then echo "systemd initramfs: nothing to do"; return; fi
   systemctl mask systemd-tpm2-setup-early.service systemd-pcrproduct.service systemd-pcrlogin@.service
@@ -161,7 +180,23 @@ Type=Application
 DesktopNames=Hyprland
 EOD
   install -d /etc/sddm.conf.d
-  if [ "${AUTOLOGIN:-0}" = 1 ]; then printf '[Autologin]\nUser=%s\nSession=hyprland-ii\n' "$U" > /etc/sddm.conf.d/hyprland-ii-autologin.conf
+  if [ "${AUTOLOGIN:-0}" = 1 ]; then
+    # Not SDDM's default X server: it starts that also for an automatic login, and when it crashes on the switch to the desktop (seen
+    # 2026-12-29, segfault in RRTellChanged) SDDM ends the new session. Relogin: a desktop that ended comes back
+    pac kwin layer-shell-qt
+    cat > /etc/sddm.conf.d/hyprland-ii-autologin.conf <<EOD
+[General]
+DisplayServer=wayland
+GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+
+[Wayland]
+CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
+
+[Autologin]
+User=$U
+Session=hyprland-ii
+Relogin=true
+EOD
   else rm -f /etc/sddm.conf.d/hyprland-ii-autologin.conf; fi
   # Preselect this session (SDDM remembers the last one; Arch's plain "Hyprland" entry lacks the wrapper)
   [ -s /var/lib/sddm/state.conf ] || { install -d -o sddm -g sddm /var/lib/sddm
@@ -271,6 +306,7 @@ main(){
   run s_claude   'Claude Code'
   run s_webcam   'Webcam server'
   run s_power    'Stay awake with the lid closed'
+  run s_unattended 'Repairs itself while nobody is there'
   run s_tpm      'TPM measurements'
   run s_network  'NetworkManager'
   if [ "${SSH:-0}" = 1 ]; then run s_ssh 'SSH server'; fi
