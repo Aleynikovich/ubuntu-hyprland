@@ -1,0 +1,1 @@
+d /run/webcam-speaker 0750 @USER@ webcam -

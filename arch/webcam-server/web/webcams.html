@@ -17,6 +17,7 @@ button,input,select{font:inherit;color:inherit}
 button{background:var(--panel2);border:0;border-radius:999px;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.on{background:var(--accent);color:#1b1524}
+button.talking{background:#d4304f;color:#fff}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 header{display:flex;gap:8px;padding:8px;align-items:center}
 header .space{flex:1}
@@ -27,9 +28,12 @@ header .space{flex:1}
 .cam.sounding{box-shadow:0 0 0 2px var(--accent)}
 cam-player,cam-player video{display:block;width:100%;height:100%}
 cam-player video{object-fit:var(--fit,contain);transform:var(--turn,none)}
-.cam.side cam-player video{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) var(--turn)}
+.cam.side cam-player video,.cam.side .still{position:absolute;inset:auto;left:50%;top:50%;width:100cqh!important;height:100cqw!important;transform:translate(-50%,-50%) var(--turn)}
+/* !important: the player sets its size on the element itself */
+.cam.max{position:fixed;inset:0;z-index:5;border-radius:0;box-shadow:none}
+.max .pick{pointer-events:none}
 .pick{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;background:none;padding:0}
-.still{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--fit,contain);opacity:.55;pointer-events:none}
+.still{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--fit,contain);opacity:.55;pointer-events:none;transform:var(--turn,none)}
 .label{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:3px 10px;border-radius:999px;background:#000a;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .label i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a33e;margin-right:7px}
 .live .label i{background:#6fd08c}.paused .label i{background:#888}
@@ -63,6 +67,7 @@ input[type=color]{width:52px;height:36px;border:0;background:none;padding:0}
     <button data-layout="single" title="Only one"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/></svg><span>Single</span></button>
   </div>
   <div class="space"></div>
+  <button id="talkBtn" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="talkTxt">Talk</span></button>
   <button id="soundBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg><span id="soundTxt">Sound off</span></button>
   <button id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
 </header>
@@ -71,6 +76,7 @@ input[type=color]{width:52px;height:36px;border:0;background:none;padding:0}
   <div class="row"><label for="follow">Follow the big camera</label><input type="checkbox" id="follow"></div>
   <div class="row" id="volRow"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05"></div>
   <div class="row"><span></span><button data-close>Done</button></div></dialog>
+<dialog id="talkDlg"><h2>Talk</h2><p id="talkWhy"></p><div class="row"><span></span><button id="talkLink" hidden>Open the secure page</button><button data-close>Close</button></div></dialog>
 <dialog id="setDlg"><h2>Look</h2>
   <div class="row"><label for="share">Size of the big camera</label><input type="range" id="share" min="50" max="88" step="1"></div>
   <div class="row"><label for="accent">Colour</label><input type="color" id="accent"></div>
@@ -107,8 +113,10 @@ class CamSound extends CamPlayer {
 }
 customElements.define('cam-sound', CamSound);
 
+let speaker = null, secure = null, talk = null;
 let list = [], tiles = new Map(), snd = null, sounding = '';
 const cfg = id => st.cams[id] ??= {};
+const turnOf = c => cfg(c.id).turn ?? c.turn ?? 0; // the server knows cameras that are mounted sideways
 const cam = id => list.find(c => c.id === id);
 const title = c => cfg(c.id).name || c.name.replaceAll('_', ' ');
 const ordered = () => [...list].sort((a, b) => { const i = x => { const n = st.order.indexOf(x.id); return n < 0 ? 999 : n; }; return i(a) - i(b); });
@@ -120,6 +128,7 @@ function makeTile(c) {
   const pick = el('button', {className: 'pick', onclick: () => { if (st.layout === 'grid') st.layout = 'focus'; setBig(c.id); }});
   const speak = el('button', {title: 'Sound', onclick: () => setSound(sounding === c.id ? '' : c.id)}, icon('M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6'));
   const tools = el('div', {className: 'tools'}, speak,
+    el('button', {title: 'Turn', className: 'bigonly', onclick: () => { cfg(c.id).turn = (turnOf(c) + 90) % 360; save(); draw(); }}, icon('M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6')),
     el('button', {title: 'Save a picture', className: 'bigonly', onclick: () => snapshot(c)}, icon('M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7')),
     el('button', {title: 'Full screen', className: 'bigonly', onclick: () => fullscreen(tile)}, icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')));
   const tile = el('section', {className: 'cam'}, player, still, pick, el('div', {className: 'label'}, el('i'), text), tools);
@@ -144,7 +153,7 @@ function draw() {
   for (const [id, t] of tiles) if (!vis.some(c => c.id === id)) { t.player.stop(); t.remove(); tiles.delete(id); }
   vis.forEach((c, i) => {
     let t = tiles.get(c.id); if (!t) { t = makeTile(c); tiles.set(c.id, t); stage.append(t); }
-    const o = cfg(c.id), isBig = c.id === big, turn = o.turn || 0;
+    const o = cfg(c.id), isBig = c.id === big, turn = turnOf(c);
     t.classList.toggle('big', isBig || st.layout === 'grid'); t.classList.toggle('side', turn % 180 !== 0); t.classList.toggle('sounding', sounding === c.id);
     t.style.setProperty('--fit', o.fill ? 'cover' : 'contain');
     t.style.setProperty('--turn', `rotate(${turn}deg)` + (o.mirror ? ' scaleX(-1)' : ''));
@@ -218,7 +227,7 @@ function openSettings() {
     const o = cfg(c.id), change = f => { f(); save(); draw(); };
     const move = d => () => { const ids = order.map(x => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; change(() => st.order = ids); openSettings(); };
     const check = (key, text, inv) => el('label', {className: 'row'}, el('input', {type: 'checkbox', checked: inv ? !o[key] : !!o[key], onchange: e => change(() => o[key] = inv ? !e.target.checked : e.target.checked)}), text);
-    const turn = el('select', {ariaLabel: 'Turn', onchange: e => change(() => o.turn = +e.target.value)}, ...[0, 90, 180, 270].map(d => el('option', {value: d, textContent: d ? `Turn ${d}°` : 'Upright', selected: d === (o.turn || 0)})));
+    const turn = el('select', {ariaLabel: 'Turn', onchange: e => change(() => o.turn = +e.target.value)}, ...[0, 90, 180, 270].map(d => el('option', {value: d, textContent: d ? `Turn ${d}°` : 'Upright', selected: d === turnOf(c)})));
     box.append(el('div', {className: 'camset'},
       el('input', {type: 'text', value: title(c), placeholder: c.name, ariaLabel: 'Name', maxLength: 40, oninput: e => change(() => o.name = e.target.value.trim())}),
       check('hide', 'Show', true), check('fill', 'Fill'), check('mirror', 'Mirror'), turn,
@@ -226,25 +235,59 @@ function openSettings() {
   });
   if (!$('#setDlg').open) $('#setDlg').showModal();
 }
-function snapshot(c) { const d = new Date(), p = n => String(n).padStart(2, '0');
-  el('a', {href: '/api/frame.jpeg?src=' + encodeURIComponent(c.id), download: `${title(c)} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.jpg`}).click(); }
-function fullscreen(tile) {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (tile.requestFullscreen) tile.requestFullscreen().catch(() => {});
-  else tile.player.video.webkitEnterFullscreen?.(); // iPhone
+// Talking: this device's microphone to the speakers of the computer with the cameras
+function drawTalk() {
+  $('#talkBtn').hidden = !speaker; $('#talkBtn').classList.toggle('talking', !!talk); $('#talkBtn').ariaPressed = !!talk;
+  $('#talkTxt').textContent = !talk ? 'Talk' : talk.on ? 'Talking: tap to stop' : 'Connecting…'; $('#talkBtn').ariaLabel = $('#talkTxt').textContent;
 }
+function stopTalk() { const t = talk; talk = null; t?.mic?.getTracks().forEach(x => x.stop()); t?.pc?.close(); drawTalk(); }
+function explain(text, link) { $('#talkWhy').textContent = text; $('#talkLink').hidden = !link; $('#talkLink').onclick = () => location.assign(link); $('#talkDlg').showModal(); }
+async function startTalk() {
+  if (!navigator.mediaDevices) return secure && secure !== location.origin
+    ? explain('Browsers only allow the microphone on a secure page. Open it with Tailscale on, log in once and use that address from now on.', secure)
+    : explain('Browsers only allow the microphone on a secure (https) page, and this server has none yet: turn on HTTPS certificates in Tailscale.');
+  const t = talk = {on: false}; drawTalk();
+  try {
+    t.mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    if (talk !== t) return t.mic.getTracks().forEach(x => x.stop());
+    const pc = t.pc = new RTCPeerConnection();
+    pc.addTransceiver(t.mic.getAudioTracks()[0], {direction: 'sendonly'});
+    pc.addTransceiver('video', {direction: 'recvonly'}); // never sent, but without it go2rtc takes this for a camera instead of a viewer who talks
+    pc.onconnectionstatechange = () => { if (talk !== t) return;
+      if (pc.connectionState === 'connected') { t.on = true; drawTalk(); } else if (['failed', 'disconnected'].includes(pc.connectionState)) stopTalk(); };
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(done => { if (pc.iceGatheringState === 'complete') done(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && done(); setTimeout(done, 1500); });
+    const r = await fetch(location.origin + '/api/webrtc?src=' + speaker, {method: 'POST', headers: {'Content-Type': 'application/sdp'}, body: pc.localDescription.sdp});
+    if (!r.ok) throw Error('the server answered ' + r.status);
+    if (talk === t) await pc.setRemoteDescription({type: 'answer', sdp: await r.text()});
+  } catch (e) { if (talk === t) { stopTalk(); explain(e.name === 'NotAllowedError' ? 'The browser did not allow the microphone. Allow it for this page in the browser\'s settings.' : 'Talking failed: ' + e.message); } }
+}
+function snapshot(c) { const d = new Date(), p = n => String(n).padStart(2, '0');
+  el('a', {href: '/api/frame.jpeg?src=' + encodeURIComponent(c.id) + (turnOf(c) ? '&rotate=' + turnOf(c) : ''), download: `${title(c)} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.jpg`}).click(); }
+// The camera fills the page and the page fills the screen. Full screen for the camera alone loses the turning, and iPhones don't have it
+function fullscreen(tile) {
+  const on = !tile.classList.contains('max');
+  leaveFull();
+  if (on) { tile.classList.add('max'); document.documentElement.requestFullscreen?.().catch(() => {}); } else if (document.fullscreenElement) document.exitFullscreen();
+}
+function leaveFull() { document.querySelector('.cam.max')?.classList.remove('max'); }
+document.addEventListener('fullscreenchange', () => document.fullscreenElement || leaveFull());
+document.addEventListener('keydown', e => e.key === 'Escape' && leaveFull());
 
 async function refresh() {
   try {
     const get = async u => { const r = await fetch(location.origin + u, {cache: 'no-cache'}); if (!r.ok) throw r.status; return r.json(); };
-    const [known, streams] = await Promise.all([get('/cameras.json').catch(() => []), get('/api/streams')]);
-    const used = new Set(known.flatMap(c => [c.id, c.sound]));
+    const [info, streams] = await Promise.all([get('/cameras.json').catch(() => ({})), get('/api/streams')]);
+    const known = info.cameras || []; speaker = info.speaker; secure = info.secure; drawTalk();
+    const used = new Set([speaker, ...known.flatMap(c => [c.id, c.sound])]);
     // Own streams from extra.yaml: whether they have sound is not known, so it can be tried
     const next = [...known.filter(c => c.id in streams), ...Object.keys(streams).filter(id => !used.has(id)).map(id => ({id, name: id.replaceAll('_', ' '), sound: id}))];
     if (JSON.stringify(next) !== JSON.stringify(list) || !list.length) { list = next; if (sounding && !cam(sounding)?.sound) setSound(''); draw(); }
   } catch (e) { if (!list.length) $('#empty').textContent = 'The server does not answer. Trying again…'; }
 }
 $('#layouts').onclick = e => { const b = e.target.closest('button'); if (b) { st.layout = b.dataset.layout; save(); draw(); } };
+$('#talkBtn').onclick = () => talk ? stopTalk() : startTalk(); addEventListener('pagehide', stopTalk);
+document.addEventListener('visibilitychange', () => document.hidden && stopTalk()); // never an open microphone in the background
 $('#soundBtn').onclick = openSound; $('#setBtn').onclick = openSettings;
 $('#follow').onchange = e => { st.follow = e.target.checked; save(); };
 $('#vol').oninput = e => { st.volume = +e.target.value; if (snd) snd.video.volume = st.volume; save(); };

@@ -39,6 +39,12 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
   names and microphones come from `/run/webcam-server/cameras.json`. Tested in headless Firefox (three cameras and sound at once); all three watched from an Android phone and a Linux computer over Tailscale.
 - **Sound (C615):** `<camera>_sound` is a stream of its own (Opus and AAC), so the picture never restarts for it. A go2rtc source must not contain `{input}`: it is
   taken for a template and skipped. The built-in camera has no microphone in its USB device; the laptop's own (card PCH) recorded very loud and is not used.
+- **Noise in that sound:** rumble below 120 Hz and hiss. `SOUND_FILTER` (built-in default) lowers it by 11-17 dB; a normal voice loses under 1 dB, a very quiet one about 5.
+- **Turned cameras:** `TURN` in `server.env` (the C615 hangs sideways: 270). The page turns the picture, the stream is as recorded. "Full screen" lets the page go full
+  screen with the camera filling it, because full screen of the camera alone loses the turning.
+- **Talking** (the owner checks on their cats): browser microphone -> WebRTC -> go2rtc -> `webcam-speaker` -> the desktop's sound server through its own socket in
+  `/run/webcam-speaker` (`50-webcam-speaker.conf`). Tested from headless Firefox into a silent test speaker, volume set and put back. The offer must also ask for
+  video, or go2rtc takes the browser for a camera. Needs https: `tailscale serve --bg 1984` is on, with a valid certificate.
 - **Testing a second copy of the server:** let it take the pictures from the live one over RTSP. Only one program can open a camera, so a copy that opens them itself blocks the live one.
 - **Data rate:** nothing limits it. In a dim, noisy picture about 20 Mbit/s (C615) and 17 (built-in): too much for mobile data.
 - **Render nodes:** Intel is `renderD128`, NVIDIA `renderD129`; ffmpeg opens the Intel one.
@@ -60,6 +66,7 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 ## Not verified
 
 - **The web page on an iPhone** (Safari, Brave) with the cookie login: the owner has not confirmed it yet.
+- **Talking on the real speakers** and from a real phone; and without a desktop session (`webcam-speaker` then uses ALSA directly).
 - **Sound on a real phone**, above all an iPhone (it only plays sound that a tap started).
 - **The phone's camera goes off** about 5 seconds after the last viewer; and the phone coming back after a new address or a reboot.
 - **More than one USB camera** on one USB controller: "No space left on device" means USB bandwidth ran out. Lower `MAX_WIDTH`/`MAX_FPS`
@@ -72,7 +79,8 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 
 1. **Cap the bitrate** of the USB cameras (offered: about 4 Mbit/s at 1080p) in `webcam-server-config`; check that VA-API keeps to it.
 2. **Wi-Fi cameras**, to be bought: need RTSP and H.264. They go in `extra.yaml`; the owner types the passwords there.
-3. **Sound from the phone camera** (offered): the app sends video only. When it does, let it announce `audio=1` in its mDNS record; the server and the page then offer it.
+3. **Sound from the phone camera:** built (`android-ip-camera`, pull request 1: `/mic`, Opus, announced as `sound=/mic`), passes on an emulator. To do: install it on the
+   Note 20, tick **Send sound**, and check that the server adds `<phone>_sound` by itself.
 4. The Ubuntu laptop's shell settings (`~/.config/illogical-impulse/config.json`) are not in the repo; only the floating bar was copied by hand.
 
 ## Worth discussing with the owner

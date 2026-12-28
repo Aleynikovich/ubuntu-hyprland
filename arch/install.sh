@@ -80,7 +80,7 @@ s_claude(){
 
 s_webcam(){
   local W="$R/arch/webcam-server" E=/etc/webcam-server B="$UH/.cache/xps-setup/go2rtc"
-  pac ffmpeg v4l-utils intel-media-driver avahi nss-mdns caddy
+  pac ffmpeg libpulse v4l-utils intel-media-driver avahi nss-mdns caddy
   if [ "$(cat /usr/local/share/go2rtc.commit 2>/dev/null)" != "$GO2RTC_COMMIT" ]; then
     pac go
     as_user mkdir -p "$B"
@@ -91,10 +91,13 @@ s_webcam(){
     install -m755 "$B/go2rtc-built" /usr/local/bin/go2rtc
     install -d /usr/local/share; echo "$GO2RTC_COMMIT" > /usr/local/share/go2rtc.commit
   fi
-  install -m755 "$W/webcam-server-config" "$W/webcam-web" /usr/local/bin/
+  install -m755 "$W/webcam-server-config" "$W/webcam-web" "$W/webcam-speaker" /usr/local/bin/
   install -Dm644 "$W/web/webcams.html" /usr/local/share/webcam-web/webcams.html
   install -Dm644 "$W/sysusers.conf" /etc/sysusers.d/webcam-server.conf
   systemd-sysusers /etc/sysusers.d/webcam-server.conf
+  # Talking through the speakers: the desktop's sound server listens in a directory that only the webcam server can enter
+  sed "s/@USER@/$U/" "$W/webcam-speaker.tmpfiles" > /etc/tmpfiles.d/webcam-speaker.conf; systemd-tmpfiles --create /etc/tmpfiles.d/webcam-speaker.conf
+  install -Dm644 "$W/50-webcam-speaker.conf" /etc/pipewire/pipewire-pulse.conf.d/50-webcam-speaker.conf
   install -d "$E"
   install -m644 "$W/Caddyfile" "$E/Caddyfile"
   if [ ! -e "$E/server.env" ]; then   # once: a re-run keeps the password and your settings

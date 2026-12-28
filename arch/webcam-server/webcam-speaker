@@ -1,0 +1,20 @@
+#!/bin/sh
+# Plays what somebody says on the web page on this computer's speakers. go2rtc starts it and writes the sound to stdin.
+# Through the desktop's sound server, which holds the speakers while somebody is logged in; without a desktop straight to the sound card.
+exec 3<&0
+export PULSE_SERVER="${SPEAKER_SOCKET:-unix:/run/webcam-speaker/pulse}"
+sink=${PULSE_SINK:-@DEFAULT_SINK@}
+if volume=$(pactl get-sink-volume "$sink" 2>/dev/null | grep -o '[0-9]*%' | head -n1) && [ -n "$volume" ]; then
+  mute=$(pactl get-sink-mute "$sink" | grep -q yes && echo 1 || echo 0)
+  pactl set-sink-volume "$sink" "${SPEAKER_VOLUME:-70}%"; pactl set-sink-mute "$sink" 0
+  set -- -f pulse -name "Webcam page" -buffer_duration 100 default
+else
+  volume=
+  set -- -f alsa "${SPEAKER_CARD:-plughw:0,0}"
+fi
+ffmpeg -hide_banner -v error -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0 -f nut -i pipe:0 -ac 2 -ar 48000 "$@" <&3 &
+player=$!
+trap 'kill $player 2>/dev/null' TERM INT HUP
+wait $player; wait $player 2>/dev/null
+# As it was before
+[ -z "$volume" ] || { pactl set-sink-volume "$sink" "$volume"; pactl set-sink-mute "$sink" "$mute"; }
