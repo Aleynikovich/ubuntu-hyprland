@@ -48,6 +48,10 @@ Re-running the installer is safe: `sudo env XPS_USER=$USER bash install.sh`. Onl
 - **Left alone for days** (`s_unattended`, 2026-12-29): `webcam-health.timer` repairs a hung server, lost Wi-Fi, stuck Tailscale and vanished USB cameras
   (`journalctl -t webcam-health`). Repairs simulated; the USB reset was run for real (`webcam-health --usb-reset`). Watchdog iTCO in use, `intel_oc_wdt` blacklisted.
   After a restart everything, also the sound server for talking, was up before anybody logged in. The owner watches over mobile data without Wi-Fi.
+- **The Wi-Fi card's firmware crashed** (ath10k QCA6174, 2026-12-29 00:59, 1 s before a tablet was unplugged from USB-C; cause unknown). The driver said "recovered", but nothing got
+  through until a restart. `webcam-health` now reloads the driver after about 2 minutes. `--wifi-reload` tested on the card: back after 7 s. A crash made with `simulate_fw_crash` recovers
+  by itself, so the stuck state could not be reproduced. A USB Ethernet adapter was advised.
+- **Xiaomi Mi Pad 2 (Android 5.1)** is a camera too, with the owner's app (1.3 or newer): 720p, because 1080p gives a pink strip on the right; no sound. Runs empty on the laptop's USB-C.
 - **Autologin** is on (`AUTOLOGIN=1`; a re-run of the installer without it turns it off), with SDDM on `kwin_wayland`: its X server crashed on the switch to the desktop and
   took the session with it. Tested with a restart; the shell locks the screen at startup (`lock.launchOnStartup`, set by hand). The desktop then opens `~/.local/bin/claude-cats`, which resumes the
   owner's Claude conversation (local file, not in the repo).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Caretaker for a webcam server nobody is near (webcam-health.timer, every minute, as root). Repairs only what has been broken for
-minutes, the gentlest way first, and says what it did in the journal: journalctl -t webcam-health. By hand: webcam-health --usb-reset"""
+minutes, the gentlest way first, and says what it did in the journal: journalctl -t webcam-health. By hand: webcam-health --usb-reset or --wifi-reload"""
 import base64, glob, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
 STATE = "/var/lib/webcam-health/state.json"
@@ -59,6 +59,11 @@ class Machine:
             except OSError:
                 pass
         return sorted(found)
+
+    def wifi_crashed(self, since):
+        """The Wi-Fi card's firmware crashed. The driver may claim that it recovered while nothing gets through (ath10k, 2026-12-29)."""
+        found = run("journalctl", "-k", "-b", "-q", "--no-pager", "-o", "cat", "--since", f"@{int(since)}", "--grep", "firmware crashed")
+        return "firmware crashed" in found.stdout
 
     def restart(self, *units):
         run("systemctl", "restart", *units, timeout=120)
@@ -123,14 +128,17 @@ def check(m, s):
         if bad("Tailscale", m.tailscale() is not False or not m.internet()) >= 5 and once_in("tailscale", 15):
             m.log("Tailscale has been offline for 5 minutes while the internet works: restarting it")
             m.restart("tailscaled")
-    elif away == 5 or away % 60 == 0:
-        m.log(f"no home network for {away} minutes: restarting NetworkManager")
-        m.restart("NetworkManager")
-    elif away == 12:
-        m.log("no home network for 12 minutes: reloading the Wi-Fi driver")
+    elif away == 2 and m.wifi_crashed(s.get("network_seen", now - 180) - 60):
+        m.log("the Wi-Fi card's firmware crashed and there is no home network: reloading the driver")
         m.reload_wifi()
-    elif away >= 30 and m.uptime() > 1800 and once_in("reboot", 360):
-        m.log("no home network for 30 minutes: restarting the computer")
+    elif away == 3:
+        m.log("no home network for 3 minutes: restarting NetworkManager")
+        m.restart("NetworkManager")
+    elif away == 6 or away % 60 == 0:
+        m.log(f"no home network for {away} minutes: reloading the Wi-Fi driver")
+        m.reload_wifi()
+    elif away >= 15 and m.uptime() > 1800 and once_in("reboot", 360):
+        m.log("no home network for 15 minutes: restarting the computer")
         m.reboot()
 
     here, known = m.cameras(), s.setdefault("cameras", {})
@@ -153,6 +161,13 @@ def check(m, s):
 
 def main():
     m = Machine()
+    if "--wifi-reload" in sys.argv:
+        m.reload_wifi()
+        start = m.now()
+        while not (back := m.gateway()) and m.now() - start < 60:
+            time.sleep(1)
+        print(f"home network back after {m.now() - start:.0f} s" if back else "no home network after a minute")
+        sys.exit(not back)
     if "--usb-reset" in sys.argv:
         before = m.cameras()
         m.reset_usb()
