@@ -156,6 +156,24 @@ if "desk-app.sh" not in s:
     s = s.replace(anchor, anchor + block, 1)
     open(p, "w").write(s); print("AppSearch.qml patched")
 PY
+# Isaac Sim's window class carries the app and version ("Isaac Sim Full 6.1.0", "Isaac Sim Python ..."), so no desktop entry matches and the
+# icon guesser picked a wrong one. Map every "Isaac Sim ..." class to the isaac-sim icon, copied from the local Isaac install (NVIDIA's
+# image, not kept in this repo). Runs after the desk apps patch, which starts again from the *.orig. No Isaac on this machine: skipped.
+ISAAC_ICON="$(find "$HOME"/apps/isaac*/exts/isaacsim.app.setup/data -name omni.isaac.sim.png 2>/dev/null | sort -V | tail -1 || true)"
+if [ -n "$ISAAC_ICON" ]; then
+  ICON="$HOME/.local/share/icons/hicolor/128x128/apps/isaac-sim.png"   # full path in the mapping: a running shell doesn't see new theme icons
+  install -Dm644 "$ISAAC_ICON" "$ICON"
+  python3 - "$QS/services/AppSearch.qml" "$ICON" <<'PY'
+import sys, os
+p, icon = sys.argv[1:]; s = open(p).read()
+if icon not in s:
+    anchor = "    property var regexSubstitutions: [\n"
+    assert s.count(anchor) == 1, "AppSearch.qml: regexSubstitutions not found (the shell was updated?)"
+    if not os.path.exists(p + ".orig"): open(p + ".orig", "w").write(s)
+    line = '        { "regex": /^isaac[ -]?sim.*$/i, "replace": "%s" }, // the class carries app and version\n' % icon
+    open(p, "w").write(s.replace(anchor, anchor + line, 1)); print("AppSearch.qml patched: Isaac Sim icon")
+PY
+fi
 # One-line media titles: an X/Twitter video's title is the whole post, line breaks included, and the bar's media widget drew every
 # line (elide only works on one line), so the text spilled above and below the bar (2026-12-21). cleanMusicTitle feeds the bar,
 # the vertical bar, the media controls and the waffle panels: collapse all whitespace to single spaces there. Original saved as *.orig.
