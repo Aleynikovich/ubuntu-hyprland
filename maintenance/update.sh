@@ -2,7 +2,8 @@
 # Careful `apt full-upgrade`: show what the upgrade touches (kernel/boot, NVIDIA, system libs the $PREFIX build links against,
 # PROTECTED_PACKAGES, removals), snapshot versions + /etc, upgrade, then check that the next boot and the session still work.
 # Usage:
-#   update.sh                  pre-check, confirm, snapshot, `apt-get full-upgrade`, post-checks
+#   update.sh                  pre-check, confirm, snapshot, `apt-get full-upgrade`, build missing NVIDIA modules
+#                              (newest + Limine fallback kernel), post-checks
 #   update.sh --check          pre-check only (no changes, no prompts; refreshes the lists only if sudo needs no password)
 #   update.sh --post [--since 'YYYY-MM-DD HH:MM:SS']
 #                              post-checks only, e.g. after unattended-upgrades (default window: since the last post-check)
@@ -349,6 +350,23 @@ check_kernel_modules(){ # kver label
     ok "  $2 kernel $k: nvidia $mv ($(modinfo -k "$k" -n nvidia | sed "s|/lib/modules/$k/||"))"
   fi
 }
+# An NVIDIA update removes Ubuntu's prebuilt module of older kernels (it is tied to one driver version), which leaves the
+# Limine fallback entry without a driver. Build the missing ones with DKMS, for the newest kernel and those on the ESP.
+# Changes the system, so only the full run calls it; check_boot judges the result.
+build_missing_nvidia(){
+  local uv k f kvers
+  uv=$(nvidia_user_ver); [ -n "$uv" ] || return 0
+  kvers=$({ find /boot -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -1
+            for f in "$ESP"/vmlinuz*; do [ ! -f "$f" ] || esp_kver "$f"; done; } | sort -Vu)
+  for k in $kvers; do
+    [ -f "/lib/modules/$k/modules.dep" ] || continue   # kernel removed: check_boot reports it
+    [ "$(modinfo -k "$k" -F version nvidia 2>/dev/null || true)" != "$uv" ] || continue
+    step "Building the NVIDIA $uv module for kernel $k (DKMS, takes a few minutes)"
+    if [ ! -e "/var/lib/dkms/nvidia/$uv/source" ]; then warn "DKMS has no nvidia/$uv source (package nvidia-dkms-*-open): not built."; continue; fi
+    if [ ! -e "/lib/modules/$k/build/Makefile" ]; then warn "No headers for $k (package linux-headers-$k): not built."; continue; fi
+    sudo dkms install "nvidia/$uv" -k "$k" || warn "DKMS build for $k failed; log: /var/lib/dkms/nvidia/$uv/build/make.log"
+  done
+}
 # Top-level Limine entries of a limine.conf: "<n>\t<name>\t<kernel path>\t<first module path>\t<cmdline>"
 limine_entries(){
   awk '
@@ -579,6 +597,7 @@ fi
 FAIL=0   # a pre-existing problem found above is re-checked after the upgrade
 if ! [ -s "$TMP/plan" ]; then
   ok "Nothing to upgrade."
+  build_missing_nvidia
   post_checks
   exit 0
 fi
@@ -670,6 +689,7 @@ if [ -n "$NEWCONF" ]; then
   printf '%s\n' "$NEWCONF" | sed 's/^/  /'
 fi
 [ "$etc_ok" = 0 ] || etc_commit "update.sh: after full-upgrade ($TS)" || true
+build_missing_nvidia
 # shellcheck disable=SC2046
 post_checks $(awk -F'\t' '$1 != "remove" { print $2 }' "$TMP/plan")
 [ "$rc" = 0 ] || exit 1
